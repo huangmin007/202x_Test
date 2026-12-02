@@ -1,0 +1,19 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows10.0.17763.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <UseAppHost>false</UseAppHost>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- WPF 视频控件：VideoControl（Source/Looping/AutoPlay/Mute）+ VideoSourceBase -->
+    <PackageReference Include="SharpMediaFoundationInterop.WPF" Version="0.2.3" />
+    <!-- MP4 (ISO BMFF) 解封装：Container / VideoReader / H264Track / AACTrack 等 -->
+    <PackageReference Include="SharpMP4" Version="0.1.3" />
+  </ItemGroup>
+
+</Project>

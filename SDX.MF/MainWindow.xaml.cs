@@ -1,0 +1,108 @@
+﻿using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Windows;
+using System.Windows.Input;
+using SharpDX.MediaFoundation;
+
+namespace SDX.MF
+{
+    /// <summary>
+    /// MainWindow.xaml 的交互逻辑
+    /// </summary>
+    public partial class MainWindow : Window
+    {
+        /// <summary>Example02 使用的测试视频（MF 可解码的编码格式，H.264/H.265 均可）</summary>
+        //private const string TestVideoUrl = @"D:\Videos\TestVideo\1080P_Test2.mp4";
+        //private const string TestVideoUrl = @"D:\Videos\TestVideo\[4KH265] AOA_Miniskirt.mp4";
+        //private const string TestVideoUrl = @"D:\Videos\TestVideo\(Live)[Girls' Generation] 140814 UMAX UHD M!Countdown in LA - Mr.Mr. + Mr.Taxi + Gee (HEVC 4K60fps 10bit).ts";
+        private const string TestVideoUrl = @"D:\Videos\TestVideo\8K PATAGONIA.mp4";
+        //private const string TestVideoUrl = @"D:\Videos\TestVideo\h265\3.工况3 - 雪境弯道（赛道前馈控制）.mp4";
+        //private const string TestVideoUrl = @"D:\Videos\TestVideo\bottom_H265.mp4";
+        //private const string TestVideoUrl = @"D:\Videos\TestVideo\1.mov";
+        //private const string TestVideoUrl = @"D:\Videos\TestVideo\Brain.mov";
+
+        private Example01 _example01;
+        private Example02 _example02;
+        private Example03 _example03;
+
+        public MainWindow()
+        {
+            InitializeComponent();
+            MediaManager.Startup();
+        }
+
+        protected override void OnClosing(CancelEventArgs e)
+        {
+            StopAllExamples();
+            base.OnClosing(e);
+            MediaManager.Shutdown();
+        }
+
+        /// <summary>数字键 1/2/3 切换示例：1=摄像头(SourceReader) 2=MediaEngine播放 3=桌面捕获</summary>
+        protected override void OnKeyDown(KeyEventArgs e)
+        {
+            base.OnKeyDown(e);
+
+            switch (e.Key)
+            {
+                case Key.D1:
+                    StopAllExamples();
+                    StartExample01();
+                    break;
+
+                case Key.D2:
+                    StopAllExamples();
+                    StartExample02();
+                    break;
+
+                case Key.D3:
+                    StopAllExamples();
+                    StartExample03();
+                    break;
+            }
+        }
+
+        private void Window_Loaded(object sender, RoutedEventArgs e)
+        {
+            // 默认启动桌面捕获；按 1 / 2 / 3 切换其它示例
+            StartExample02();
+        }
+
+        private void StopAllExamples()
+        {
+            try { _example01?.Close(); } catch (Exception ex) { Trace.TraceError(ex.Message); }
+            _example01 = null;
+
+            try { _example02?.Dispose(); } catch (Exception ex) { Trace.TraceError(ex.Message); }
+            _example02 = null;
+
+            try { _example03?.Dispose(); } catch (Exception ex) { Trace.TraceError(ex.Message); }
+            _example03 = null;
+
+            Image_View.Source = null;
+        }
+
+        private void StartExample01()
+        {
+            _example01 = new Example01(Image_View);
+            _example01.Open(new Uri("device://Camera/0"));
+            Trace.WriteLine("Started Example01: Camera (SourceReader)");
+        }
+
+        private void StartExample02()
+        {
+            _example02 = new Example02(Image_View);
+            _example02.Open(TestVideoUrl);
+            Trace.WriteLine("Started Example02: MediaEngine");
+        }
+
+        private void StartExample03()
+        {
+            _example03 = new Example03(Image_View);
+            _example03.Start();
+            Trace.WriteLine("Started Example03: Desktop Duplication");
+        }
+    }
+}
