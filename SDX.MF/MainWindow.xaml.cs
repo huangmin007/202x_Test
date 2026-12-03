@@ -4,7 +4,9 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Windows;
 using System.Windows.Input;
+using SharpDX.Direct3D11;
 using SharpDX.MediaFoundation;
+using SpaceCG.Rendering.Devices;
 
 namespace SDX.MF
 {
@@ -67,7 +69,9 @@ namespace SDX.MF
         private void Window_Loaded(object sender, RoutedEventArgs e)
         {
             // 默认启动桌面捕获；按 1 / 2 / 3 切换其它示例
-            StartExample02();
+            //StartExample02();
+            var dc = DeviceRegistry.AcquireDefault();
+            Trace.WriteLine(dc);
         }
 
         private void StopAllExamples()

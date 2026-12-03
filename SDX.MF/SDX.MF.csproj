@@ -134,6 +134,11 @@
   <ItemGroup>
     <None Include="App.config" />
   </ItemGroup>
-  <ItemGroup />
+  <ItemGroup>
+    <ProjectReference Include="..\SpaceCG.Rendering.SharpDX.Wpf\SpaceCG.Rendering.SharpDX.Wpf.csproj">
+      <Project>{592dbaa3-4fa6-4beb-bf76-2a6b6c5c6f83}</Project>
+      <Name>SpaceCG.Rendering.SharpDX.Wpf</Name>
+    </ProjectReference>
+  </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
 </Project>

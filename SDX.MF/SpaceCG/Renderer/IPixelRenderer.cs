@@ -10,7 +10,7 @@ namespace SpaceCG.Renderer
     /// </summary>
     public interface IPixelRenderer : IDisposable
     {
-        /// <summary>本渲染器接受的帧类型（分发键）</summary>
+        /// <summary>本渲染器接受的帧类型V（分发键）</summary>
         FrameKind FrameKind { get; }
 
         /// <summary>渲染宽度（像素）</summary>

@@ -64,7 +64,9 @@ namespace SpaceCG.Renderer.D3D9
         /// <param name="adapterOrdinal">适配器序号，0 为主适配器</param>
         public static void EnsureInitialized(int adapterOrdinal)
         {
-            if (adapterOrdinal < 0) throw new ArgumentOutOfRangeException(nameof(adapterOrdinal));
+            if (adapterOrdinal < 0) 
+                throw new ArgumentOutOfRangeException(nameof(adapterOrdinal));
+
             if (_initialized)
             {
                 if (_adapterOrdinal != adapterOrdinal)
