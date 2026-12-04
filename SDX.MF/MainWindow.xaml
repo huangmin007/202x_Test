@@ -5,7 +5,7 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:SDX.MF"
         mc:Ignorable="d"
-        Title="MainWindow" Width="1280" Height="720" Loaded="Window_Loaded" >
+        Title="MainWindow" Width="1280" Height="720" Background="#FFDDDDDD" Loaded="Window_Loaded" >
     <Grid>
         <Image Name="Image_View" />
     </Grid>

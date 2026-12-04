@@ -80,7 +80,10 @@
     <Compile Include="Example03.cs" />
     <Compile Include="Example05.cs" />
     <Compile Include="Example06.cs" />
+    <Compile Include="Example07.cs" />
+    <Compile Include="Example08.cs" />
     <Compile Include="RendererSelfTest.cs" />
+    <Compile Include="SpaceCG\MediaFoundation\HapDecoder.cs" />
     <Compile Include="SpaceCG\MediaFoundation\MFExtensions.cs" />
     <Compile Include="SpaceCG\MediaFoundation\NativeMethods.cs" />
     <Compile Include="SpaceCG\Renderer\D3D11\D3D11RendererBase.cs" />

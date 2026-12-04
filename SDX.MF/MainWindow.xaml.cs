@@ -17,14 +17,15 @@ namespace SDX.MF
     {
         /// <summary>Example02 使用的测试视频（MF 可解码的编码格式，H.264/H.265 均可）</summary>
         //private const string TestVideoUrl = @"D:\Videos\TestVideo\1080P_Test2.mp4";
-        private const string TestVideoUrl = @"D:\Videos\TestVideo\HD.Club-4K.mp4";
+        //private const string TestVideoUrl = @"D:\Videos\TestVideo\HD.Club-4K.mp4";
         //private const string TestVideoUrl = @"D:\Videos\TestVideo\[4KH265] AOA_Miniskirt.mp4";
         //private const string TestVideoUrl = @"D:\Videos\TestVideo\(Live)[Girls' Generation] 140814 UMAX UHD M!Countdown in LA - Mr.Mr. + Mr.Taxi + Gee (HEVC 4K60fps 10bit).ts";
         //private const string TestVideoUrl = @"D:\Videos\TestVideo\8K PATAGONIA.mp4";
         //private const string TestVideoUrl = @"D:\Videos\TestVideo\h265\3.工况3 - 雪境弯道（赛道前馈控制）.mp4";
         //private const string TestVideoUrl = @"D:\Videos\TestVideo\bottom_H265.mp4";
         //private const string TestVideoUrl = @"D:\Videos\TestVideo\1.mov";
-        //private const string TestVideoUrl = @"D:\Videos\TestVideo\Brain.mov";
+        //private const string TestVideoUrl = @"D:\Videos\TestVideo\4K_Alpha.mov";
+        private const string TestVideoUrl = @"D:\Videos\TestVideo\Brain.mov";
 
         private Example01 _example01;
         private Example02 _example02;
@@ -32,6 +33,8 @@ namespace SDX.MF
 
         private Example05 _example05;
         private Example06 _example06;
+        private Example07 _example07;
+        private Example08 _example08;
 
         public MainWindow()
         {
@@ -72,6 +75,16 @@ namespace SDX.MF
                     StopAllExamples();
                     StartExample06();
                     break;
+
+                case Key.D7:
+                    StopAllExamples();
+                    StartExample07();
+                    break;
+
+                case Key.D8:
+                    StopAllExamples();
+                    StartExample08();
+                    break;
             }
         }
 
@@ -82,7 +95,7 @@ namespace SDX.MF
             //var dc = DeviceRegistry.AcquireDefault();
             //Trace.WriteLine(dc);
 
-            StartExample06();
+            StartExample08();
 
             //_example05 = new Example05(Image_View);
             //_example05.Open(TestVideoUrl);
@@ -106,13 +119,20 @@ namespace SDX.MF
             try { _example06?.Dispose(); } catch (Exception ex) { Trace.TraceError(ex.Message); }
             _example06 = null;
 
+            try { _example07?.Close(); } catch (Exception ex) { Trace.TraceError(ex.Message); }
+            _example07 = null;
+
+            try { _example08?.Close(); } catch (Exception ex) { Trace.TraceError(ex.Message); }
+            _example08 = null;
+
             Image_View.Source = null;
         }
 
         private void StartExample01()
         {
             _example01 = new Example01(Image_View);
-            _example01.Open(new Uri("device://Camera/0"));
+            _example01.Open(new Uri(TestVideoUrl));
+            //_example01.Open(new Uri("device://Camera/0"));
             Trace.WriteLine("Started Example01: Camera (SourceReader)");
         }
 
@@ -135,6 +155,22 @@ namespace SDX.MF
             _example06 = new Example06(Image_View);
             _example06.Open(TestVideoUrl);
             Trace.WriteLine("Started Example06: D3D11VA SourceReader");
+        }
+
+        /// <summary>Example07：SourceReader 原生模式 + PngBitmapDecoder，用于 PNG-in-MOV（1.mov / 4K_Alpha.mov）</summary>
+        private void StartExample07()
+        {
+            _example07 = new Example07(Image_View);
+            _example07.Open(new Uri(TestVideoUrl));
+            Trace.WriteLine("Started Example07: Native SourceReader + WIC PNG decode");
+        }
+
+        /// <summary>Example08：SourceReader 原生模式 + HapDecoder 自解，用于 Hap1/Hap5-in-MOV（Brain.mov）</summary>
+        private void StartExample08()
+        {
+            _example08 = new Example08(Image_View);
+            _example08.Open(new Uri(TestVideoUrl));
+            Trace.WriteLine("Started Example08: Native SourceReader + Hap decode");
         }
     }
 }
