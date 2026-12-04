@@ -13,5 +13,9 @@
 
         /// <summary>D3D11 GPU 纹理帧（Texture2D，如桌面捕获 / MF 硬件帧）</summary>
         D3D11Texture = 2,
+#if HAP_GPU_RENDER
+        /// <summary>Hap DXT 压缩纹理帧（Tier 2 GPU 路径：Snappy 解压后的 BC1/BC3 块数据）</summary>
+        HapDxt = 3,
+#endif
     }
 }

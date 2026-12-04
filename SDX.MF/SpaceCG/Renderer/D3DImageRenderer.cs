@@ -165,6 +165,11 @@ namespace SpaceCG.Renderer
                 case FrameKind.D3D11Texture:
                     factory = () => new D3D11.D3D11TextureRenderer(frame.Width, frame.Height);
                     break;
+#if HAP_GPU_RENDER
+                case FrameKind.HapDxt:
+                    factory = () => new D3D9.HapDxt9Renderer(frame.Width, frame.Height);
+                    break;
+#endif
                 default:
                     throw new NotSupportedException($"未知帧类型：{frame.Kind}");
             }

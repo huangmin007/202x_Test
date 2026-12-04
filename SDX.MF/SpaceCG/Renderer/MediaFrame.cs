@@ -137,5 +137,36 @@ namespace SpaceCG.Renderer
                 Texture11 = texture,
             };
         }
+#if HAP_GPU_RENDER
+        /// <summary>Hap DXT 压缩纹理帧的块数据（仅 <see cref="FrameKind.HapDxt"/> 有效；
+        /// 行步幅 = (Width/4) × (IsDxt1 ? 8 : 16)，紧密排列）</summary>
+        public byte[] Dxt { get; private set; }
+
+        /// <summary>Hap DXT 压缩格式：true = DXT1（Hap1），false = DXT5（Hap5）</summary>
+        public bool IsDxt1 { get; private set; }
+
+        /// <summary>
+        /// 创建 Hap DXT 压缩纹理帧（Tier 2 GPU 路径）。数据为 Snappy 解压后的整帧 DXT 块。
+        /// </summary>
+        public static MediaFrame FromHapDxt(int width, int height, byte[] dxt, bool isDxt1)
+        {
+            if (width <= 0 || height <= 0 || (width & 3) != 0 || (height & 3) != 0)
+                throw new ArgumentOutOfRangeException(nameof(width), $"DXT 尺寸需为 4 的倍数: {width}x{height}");
+
+            int bytesPerBlock = isDxt1 ? 8 : 16;
+            int expected = (width >> 2) * (height >> 2) * bytesPerBlock;
+            if (dxt == null || dxt.Length != expected)
+                throw new ArgumentException($"DXT 数据大小不符：实际 {dxt?.Length ?? 0}，期望 {expected}。", nameof(dxt));
+
+            return new MediaFrame
+            {
+                Kind = FrameKind.HapDxt,
+                Width = width,
+                Height = height,
+                Dxt = dxt,
+                IsDxt1 = isDxt1,
+            };
+        }
+#endif
     }
 }

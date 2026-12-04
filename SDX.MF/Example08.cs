@@ -11,22 +11,23 @@ using System.Windows;
 using System.Collections.Concurrent;
 using SharpDX;
 using SharpDX.MediaFoundation;
+using SpaceCG.Renderer;
 
 namespace SDX.MF
 {
     /// <summary>
-    /// 示例08：SourceReader 原生模式 + HapDecoder 自解 Hap 帧 + WriteableBitmap 渲染。
+    /// 示例08：SourceReader 原生模式 + HapDecoder 自解 Hap 帧。
     /// 适用：MOV 容器内 Hap1/Hap5（FOURCC 'Hap1'/'Hap5'）编码，MF 无对应解码 MFT。
-    /// 链路：SourceReader 只做容器解析（demux/时间戳/Seek），压缩样本原样吐出，
-    ///       HapDecoder 按 Vidvox Hap 规范解析节/chunk、Snappy 解压、DXT1/DXT5 → Bgra32（直通 alpha）。
-    /// 验证依据：Brain.mov 实测为 0xCE chunk 变体（1 chunk Snappy，DXT5 1920x1080）。
+    /// 链路：SourceReader 只做容器解析（demux/时间戳/Seek），压缩样本原样吐出。
+    /// <para>GPU 路径（定义 HAP_GPU_RENDER 编译常量）：TryExtractDxt 只做 Snappy 解压，
+    /// DXT 块直传 D3D9 压缩纹理 → HapDxt9Renderer 硬件 BC 解压 + 预乘 alpha → D3DImage。</para>
+    /// <para>CPU 路径（未定义常量，#else 保留）：TryDecodeFrame 解成 Bgra32 → WriteableBitmap。</para>
     /// </summary>
     public class Example08
     {
-        /// <summary>解码后的帧（Bgra32 纯字节数据，无 Dispatcher 亲和性）</summary>
+        /// <summary>解码后的帧（纯字节数据，无 Dispatcher 亲和性）</summary>
         private class HapFrame : IDisposable
         {
-            public byte[] Pixels;
             public int Stride;
             public int Width;
             public int Height;
@@ -34,19 +35,38 @@ namespace SDX.MF
             /// <summary>ms；long.MinValue 表示循环"起点标记"</summary>
             public long Timestamp;
 
+#if HAP_GPU_RENDER
+            /// <summary>GPU 路径：Snappy 解压后的整帧 DXT 块数据（直传 D3D9 压缩纹理）</summary>
+            public byte[] Dxt;
+            public bool IsDxt1;
+#else
+            /// <summary>CPU 路径：解码后的 Bgra32 像素数据</summary>
+            public byte[] Pixels;
             public PixelFormat Format;
+#endif
 
             public void Dispose()
             {
+#if HAP_GPU_RENDER
+                Dxt = null;
+#else
                 Pixels = null;
+#endif
             }
         }
 
         private readonly Image _image;
 
+#if HAP_GPU_RENDER
+        /// <summary>GPU 路径：D3DImage 渲染门面（内部按帧类型创建 HapDxt9Renderer）</summary>
+        private readonly D3DImageRenderer _renderer;
+#endif
+
         private SourceReader _sourceReader;
         private Int32Rect _rect;
+#if !HAP_GPU_RENDER
         private WriteableBitmap _writeableBitmap;
+#endif
 
         private Task _decodeTask;
         private CancellationTokenSource _decodeCts;
@@ -61,6 +81,10 @@ namespace SDX.MF
         public Example08(Image image)
         {
             _image = image;
+#if HAP_GPU_RENDER
+            _renderer = new D3DImageRenderer();
+            _image.Source = _renderer.Source;
+#endif
             _decodedFrames = new ConcurrentQueue<HapFrame>();
             _mediaClock = new Stopwatch();
             CompositionTarget.Rendering += CompositionTarget_Rendering;
@@ -70,6 +94,7 @@ namespace SDX.MF
         {
             if (_mediaClock.IsRunning && !_decodedFrames.IsEmpty)
             {
+#if !HAP_GPU_RENDER
                 // 首帧到达时在 UI 线程按队首帧的真实像素格式创建 WriteableBitmap
                 if (_writeableBitmap == null)
                 {
@@ -80,6 +105,7 @@ namespace SDX.MF
                     _image.Source = _writeableBitmap;
                     Trace.WriteLine($"Example08 WriteableBitmap created: {first.Width}x{first.Height} format={first.Format}");
                 }
+#endif
 
                 var elapsed = _mediaClock.ElapsedMilliseconds;
                 if (_nextRenderTimestamp > 0 && elapsed < _nextRenderTimestamp) return;
@@ -102,7 +128,13 @@ namespace SDX.MF
 
                 try
                 {
+#if HAP_GPU_RENDER
+                    // GPU 路径：DXT 块直传 D3D9 压缩纹理 → 硬件 BC 解压 + 预乘 alpha → D3DImage
+                    _renderer.Render(MediaFrame.FromHapDxt(frame.Width, frame.Height, frame.Dxt, frame.IsDxt1));
+                    _renderer.UpdateDisplay();
+#else
                     _writeableBitmap.WritePixels(_rect, frame.Pixels, frame.Stride, 0);
+#endif
                 }
                 finally
                 {
@@ -197,6 +229,8 @@ namespace SDX.MF
 
                             // 入队一个"起点标记"，让渲染线程把媒体时钟归零后重新起步
                             _decodedFrames.Enqueue(new HapFrame { Timestamp = long.MinValue });
+
+                            totalDecodeMs = 0;
                             continue;
                         }
                         continue; // 格式变化等非致命标志，读下一帧
@@ -218,7 +252,25 @@ namespace SDX.MF
                             buffer.Unlock();
                         }
 
-                        // Hap 自解：节/chunk 解析 + Snappy 解压 + DXT → Bgra32
+#if HAP_GPU_RENDER
+                        // GPU 路径：只做节/chunk 解析 + Snappy 解压，不解像素（DXT 块直传 GPU）
+                        if (!HapDecoder.TryExtractDxt(hapData, _rect.Width, _rect.Height, out var dxt, out var isDxt1, out var error))
+                        {
+                            Trace.TraceError($"Example08 Hap 解压失败（第 {frameCount + 1} 帧）: {error}");
+                            continue; // 单帧失败不终止循环，便于诊断
+                        }
+
+                        _decodedFrames.Enqueue(new HapFrame
+                        {
+                            Dxt = dxt,
+                            IsDxt1 = isDxt1,
+                            Stride = _rect.Width * 4,
+                            Width = _rect.Width,
+                            Height = _rect.Height,
+                            Timestamp = timestamp / 10000,
+                        });
+#else
+                        // CPU 路径：Hap 自解：节/chunk 解析 + Snappy 解压 + DXT → Bgra32
                         if (!HapDecoder.TryDecodeFrame(hapData, _rect.Width, _rect.Height, out var bgra, out var error))
                         {
                             Trace.TraceError($"Example08 Hap 解码失败（第 {frameCount + 1} 帧）: {error}");
@@ -234,6 +286,7 @@ namespace SDX.MF
                             Format = PixelFormats.Bgra32,
                             Timestamp = timestamp / 10000,
                         });
+#endif
                     }
 
                     totalDecodeMs += decodeWatch.ElapsedMilliseconds;
@@ -273,7 +326,12 @@ namespace SDX.MF
 
             _sourceReader?.Dispose();
             _sourceReader = null;
+#if !HAP_GPU_RENDER
             _writeableBitmap = null;
+#endif
+#if HAP_GPU_RENDER
+            try { _renderer?.Dispose(); } catch (Exception ex) { Trace.TraceError(ex.Message); }
+#endif
             _image.Source = null;
         }
     }

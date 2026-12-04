@@ -106,6 +106,92 @@ namespace SDX.MF
             }
         }
 
+        // ===================== Tier 2 GPU 路径：只解容器，不解像素 =====================
+
+#if HAP_GPU_RENDER
+        /// <summary>
+        /// GPU 路径专用：只做节/chunk 解析 + Snappy 解压，返回原始 DXT 块数据（不解像素）。
+        /// DXT 块直传 D3D9 压缩纹理（HapDxt9Renderer），BC 解压由 GPU 采样时完成。
+        /// </summary>
+        /// <param name="frame">SourceReader 吐出的整帧 Hap 数据</param>
+        /// <param name="width">视频宽（媒体类型，需为 4 的倍数）</param>
+        /// <param name="height">视频高</param>
+        /// <param name="dxt">输出的 DXT 块数据（行步幅 = (width/4) × bytesPerBlock）</param>
+        /// <param name="isDxt1">true = DXT1（Hap1），false = DXT5（Hap5）</param>
+        /// <param name="error">失败原因</param>
+        public static bool TryExtractDxt(byte[] frame, int width, int height, out byte[] dxt, out bool isDxt1, out string error)
+        {
+            dxt = null;
+            isDxt1 = false;
+            error = null;
+
+            try
+            {
+                if (width <= 0 || height <= 0 || (width & 3) != 0 || (height & 3) != 0)
+                {
+                    error = $"尺寸不是 4 的倍数: {width}x{height}";
+                    return false;
+                }
+
+                int pos = 0;
+                if (!TryReadSectionHeader(frame, ref pos, out int sectionSize, out byte sectionType))
+                {
+                    error = "帧头部非法";
+                    return false;
+                }
+
+                bool dxt1 = sectionType == TopRGB_DXT1_Raw || sectionType == TopRGB_DXT1_Snappy || sectionType == TopRGB_DXT1_Chunks;
+                bool dxt5 = sectionType == TopRGBA_DXT5_Raw || sectionType == TopRGBA_DXT5_Snappy || sectionType == TopRGBA_DXT5_Chunks;
+                if (!dxt1 && !dxt5)
+                {
+                    error = $"不支持的顶层节类型: 0x{sectionType:X2}";
+                    return false;
+                }
+
+                int bytesPerBlock = dxt1 ? 8 : 16;
+                int expectedSize = (width >> 2) * (height >> 2) * bytesPerBlock;
+
+                switch (sectionType)
+                {
+                    case TopRGB_DXT1_Raw:
+                    case TopRGBA_DXT5_Raw:
+                        dxt = new byte[sectionSize];
+                        Buffer.BlockCopy(frame, pos, dxt, 0, sectionSize);
+                        break;
+
+                    case TopRGB_DXT1_Snappy:
+                    case TopRGBA_DXT5_Snappy:
+                        dxt = SnappyDecompressor.Decompress(frame, pos, sectionSize);
+                        break;
+
+                    case TopRGB_DXT1_Chunks:
+                    case TopRGBA_DXT5_Chunks:
+                        dxt = DecodeChunked(frame, ref pos, sectionSize, out error);
+                        if (dxt == null) return false;
+                        break;
+
+                    default:
+                        error = $"不支持的顶层节类型: 0x{sectionType:X2}";
+                        return false;
+                }
+
+                if (dxt.Length != expectedSize)
+                {
+                    error = $"DXT 数据大小不符: 实际 {dxt.Length}，期望 {expectedSize}（{width}x{height}）";
+                    return false;
+                }
+
+                isDxt1 = dxt1;
+                return true;
+            }
+            catch (Exception ex)
+            {
+                error = $"{ex.GetType().Name}: {ex.Message}";
+                return false;
+            }
+        }
+#endif
+
         /// <summary>解析 chunk 分片变体（0xCB/0xCE）：解码指令容器 + 逐 chunk 解压拼接</summary>
         private static byte[] DecodeChunked(byte[] frame, ref int pos, int sectionSize, out string error)
         {
