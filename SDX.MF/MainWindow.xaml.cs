@@ -17,9 +17,10 @@ namespace SDX.MF
     {
         /// <summary>Example02 使用的测试视频（MF 可解码的编码格式，H.264/H.265 均可）</summary>
         //private const string TestVideoUrl = @"D:\Videos\TestVideo\1080P_Test2.mp4";
+        private const string TestVideoUrl = @"D:\Videos\TestVideo\HD.Club-4K.mp4";
         //private const string TestVideoUrl = @"D:\Videos\TestVideo\[4KH265] AOA_Miniskirt.mp4";
         //private const string TestVideoUrl = @"D:\Videos\TestVideo\(Live)[Girls' Generation] 140814 UMAX UHD M!Countdown in LA - Mr.Mr. + Mr.Taxi + Gee (HEVC 4K60fps 10bit).ts";
-        private const string TestVideoUrl = @"D:\Videos\TestVideo\8K PATAGONIA.mp4";
+        //private const string TestVideoUrl = @"D:\Videos\TestVideo\8K PATAGONIA.mp4";
         //private const string TestVideoUrl = @"D:\Videos\TestVideo\h265\3.工况3 - 雪境弯道（赛道前馈控制）.mp4";
         //private const string TestVideoUrl = @"D:\Videos\TestVideo\bottom_H265.mp4";
         //private const string TestVideoUrl = @"D:\Videos\TestVideo\1.mov";
@@ -28,6 +29,9 @@ namespace SDX.MF
         private Example01 _example01;
         private Example02 _example02;
         private Example03 _example03;
+
+        private Example05 _example05;
+        private Example06 _example06;
 
         public MainWindow()
         {
@@ -63,6 +67,11 @@ namespace SDX.MF
                     StopAllExamples();
                     StartExample03();
                     break;
+
+                case Key.D6:
+                    StopAllExamples();
+                    StartExample06();
+                    break;
             }
         }
 
@@ -70,8 +79,14 @@ namespace SDX.MF
         {
             // 默认启动桌面捕获；按 1 / 2 / 3 切换其它示例
             //StartExample02();
-            var dc = DeviceRegistry.AcquireDefault();
-            Trace.WriteLine(dc);
+            //var dc = DeviceRegistry.AcquireDefault();
+            //Trace.WriteLine(dc);
+
+            StartExample06();
+
+            //_example05 = new Example05(Image_View);
+            //_example05.Open(TestVideoUrl);
+
         }
 
         private void StopAllExamples()
@@ -84,6 +99,12 @@ namespace SDX.MF
 
             try { _example03?.Dispose(); } catch (Exception ex) { Trace.TraceError(ex.Message); }
             _example03 = null;
+
+            try { _example05?.Dispose(); } catch (Exception ex) { Trace.TraceError(ex.Message); }
+            _example05 = null;
+
+            try { _example06?.Dispose(); } catch (Exception ex) { Trace.TraceError(ex.Message); }
+            _example06 = null;
 
             Image_View.Source = null;
         }
@@ -107,6 +128,13 @@ namespace SDX.MF
             _example03 = new Example03(Image_View);
             _example03.Start();
             Trace.WriteLine("Started Example03: Desktop Duplication");
+        }
+
+        private void StartExample06()
+        {
+            _example06 = new Example06(Image_View);
+            _example06.Open(TestVideoUrl);
+            Trace.WriteLine("Started Example06: D3D11VA SourceReader");
         }
     }
 }

@@ -9,8 +9,6 @@ using SharpDX;
 using SharpDX.MediaFoundation;
 using System.Windows;
 using System.Collections.Concurrent;
-using System.Windows.Media.Animation;
-using System.Runtime.Remoting.Messaging;
 
 namespace SDX.MF
 {
@@ -34,7 +32,8 @@ namespace SDX.MF
     }
 
     /// <summary>
-    /// 测试示例，学习
+    /// 测试示例，学习.
+    /// 使用 SourceReader + WriteableBitmap 解码-渲染 视频格式序列帧，可控制无封循环
     /// </summary>
     public class Example01
     {

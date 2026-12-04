@@ -27,7 +27,7 @@ namespace SpaceCG.Rendering.Core
 
         /// <summary>渲染一帧。</summary>
         /// <param name="frame">待渲染帧。</param>
-        void Render(FrameView frame);
+        void RenderFrame(FrameView frame);
 
         /// <summary>用纯色填充当前渲染目标。</summary>
         /// <param name="color">填充颜色。</param>
