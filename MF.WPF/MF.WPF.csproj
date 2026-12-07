@@ -7,6 +7,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
     <UseAppHost>false</UseAppHost>
+    <!-- 允许引用 net4.8 的 SpaceCG.Rendering.SharpDX.Wpf 工程测试 -->
+    <NoWarn>$(NoWarn);NU1701;NU1702</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
@@ -14,6 +16,20 @@
     <PackageReference Include="SharpMediaFoundationInterop.WPF" Version="0.2.3" />
     <!-- MP4 (ISO BMFF) 解封装：Container / VideoReader / H264Track / AACTrack 等 -->
     <PackageReference Include="SharpMP4" Version="0.1.3" />
+    <!-- Example02：MediaEngine 帧服务器 + SharpDX 渲染（与 SDX.MF 同版本 4.2.0） -->
+    <PackageReference Include="SharpDX" Version="4.2.0" />
+    <PackageReference Include="SharpDX.Direct3D11" Version="4.2.0" />
+    <PackageReference Include="SharpDX.DXGI" Version="4.2.0" />
+    <PackageReference Include="SharpDX.Mathematics" Version="4.2.0" />
+    <PackageReference Include="SharpDX.MediaFoundation" Version="4.2.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\SpaceCG.Rendering.SharpDX.Wpf\SpaceCG.Rendering.SharpDX.Wpf.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Update="Media\bunny.mp4" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

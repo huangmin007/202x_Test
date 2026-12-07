@@ -1,62 +1,63 @@
-﻿using System.IO;
-using Microsoft.Win32;
-using SharpMediaFoundationInterop.WPF;
+﻿using System;
+#nullable disable
+using System.Diagnostics;
+using System.IO;
 using System.Windows;
 
 namespace MF.WPF
 {
     /// <summary>
-    /// SharpMediaFoundationInterop.WPF 播放视频示例：
-    ///   1. 媒体源实现 IVideoSource（本示例用 VideoFileSource 打开本地 MP4）；
-    ///   2. VideoControl.Source 赋值后，控件内部完成解码、按帧率渲染和音频输出；
-    ///   3. 媒体源实现 IDisposable，切换文件/关闭窗口时必须释放。
+    /// SpaceCG.Rendering.SharpDX.Wpf 库渲染测试窗口：
+    ///   1. 窗口加载后自动以 Example02（MediaEngine 帧服务器 + 库 D3DImageRenderer）播放自带测试视频；
+    ///   2. 同时保留 SharpMediaFoundationInterop.WPF 的 VideoControl 示例用法（见 XAML xmlns）。
     /// </summary>
     public partial class MainWindow : Window
     {
-        private VideoFileSource? _source;
+        private Example02 _example02;
 
         public MainWindow()
         {
             InitializeComponent();
         }
 
-        private void OpenVideo_Click(object sender, RoutedEventArgs e)
+        private void Window_Loaded(object sender, RoutedEventArgs e)
         {
-            var dialog = new OpenFileDialog
+            // MF 全局初始化（与 SDX.MF 相同约定，进程内执行一次）
+            MediaManagerStartup();
+
+            // 默认播放项目自带测试视频（csproj 已配置拷贝到输出目录）
+            var file = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Media", "bunny.mp4");
+            if (!File.Exists(file))
             {
-                Title = "打开视频",
-                Filter = "视频|*.mp4;*.mov;*.m4v;*.3gp|所有文件|*.*"
-            };
-
-            if (dialog.ShowDialog(this) != true)
+                MessageBox.Show($"测试视频不存在：{file}");
                 return;
+            }
 
-            _source?.Dispose();
-            _source = null;
-
+            _example02 = new Example02(Player);
             try
             {
-                _source = new VideoFileSource(dialog.FileName);
-                Player.Source = _source;    // AutoPlay 默认 true，赋值后自动开始播放
-                StatusText.Text = $"正在播放：{Path.GetFileName(dialog.FileName)}";
-                Title = $"MF.WPF - {Path.GetFileName(dialog.FileName)}";
+                _example02.Open(file);
             }
-            catch (NotSupportedException ex)
+            catch (Exception ex)
             {
-                MessageBox.Show(this, ex.Message, "无法播放", MessageBoxButton.OK, MessageBoxImage.Warning);
+                Trace.TraceError($"Example02 Open failed: {ex}");
+                MessageBox.Show($"Example02 打开失败：{ex.Message}");
+                _example02.Dispose();
+                _example02 = null;
             }
         }
 
-        private void Looping_Changed(object sender, RoutedEventArgs e)
+        /// <summary>MediaManager.Startup 的防御性调用：已初始化时忽略异常。</summary>
+        private static void MediaManagerStartup()
         {
-            if (!this.IsLoaded) return;
-            Player.Looping = LoopingCheckBox.IsChecked == true;
+            try { SharpDX.MediaFoundation.MediaManager.Startup(); }
+            catch (Exception ex) { Trace.WriteLine($"MediaManager.Startup: {ex.Message}"); }
         }
 
         protected override void OnClosed(EventArgs e)
         {
-            _source?.Dispose();
-            _source = null;
+            _example02?.Dispose();
+            _example02 = null;
             base.OnClosed(e);
         }
     }

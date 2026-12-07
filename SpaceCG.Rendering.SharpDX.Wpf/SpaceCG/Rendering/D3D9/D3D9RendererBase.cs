@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Diagnostics;
-using System.Windows.Media;
 using SharpDX.Direct3D9;
 using SharpDX.Mathematics.Interop;
 using SpaceCG.Rendering.Core;
@@ -12,7 +11,7 @@ namespace SpaceCG.Rendering.D3D9
     /// <summary>
     /// D3D9 渲染器基类，持有 A8R8G8B8 RenderTarget 供 WPF D3DImage 使用。
     /// </summary>
-    public abstract class D3D9RendererBase : /*IPixelRenderer,*/ IDisposable
+    public abstract class D3D9RendererBase : IPixelRenderer, IDisposable
     {
         private volatile bool _disposed;
 
@@ -25,14 +24,8 @@ namespace SpaceCG.Rendering.D3D9
         /// <summary>当前 RenderTarget 高度，单位为像素。</summary>
         public int Height { get; }
 
-        /// <summary>当前渲染器接受的帧形态。</summary>
-        public FrameKind FrameKind { get; }
-
-        /// <summary>当前输出设备上下文；由调用方持有引用，本渲染器只借用。</summary>
-        protected DeviceContext Context { get; }
-
-        /// <summary>D3D9 共享设备；访问其 Device 或资源时必须持有 DeviceLock。</summary>
-        protected D3D9SharedDevice D3D9 => Context.D3D9;
+        /// <summary>当前帧像素格式。</summary>
+        public PixelFormat Format { get; }
 
         /// <summary>D3D9 A8R8G8B8 RenderTarget 纹理。</summary>
         protected Texture D3D9RenderTargetTexture { get; private set; }
@@ -45,25 +38,23 @@ namespace SpaceCG.Rendering.D3D9
         public IntPtr BackBuffer => D3D9RenderTargetSurface != null && !D3D9RenderTargetSurface.IsDisposed ? D3D9RenderTargetSurface.NativePointer : IntPtr.Zero;
 
         /// <summary>创建 D3D9 渲染器基类。</summary>
-        /// <remarks>
-        /// <paramref name="deviceContext"/> 是输出设备上下文，本渲染器只借用；调用方必须保持其 DeviceRegistry 引用直到本渲染器释放。
-        /// 构造过程会在 <see cref="D3D9SharedDevice.DeviceLock"/> 内创建 RenderTarget。
-        /// </remarks>
-        protected D3D9RendererBase(DeviceContext deviceContext, int width, int height, FrameKind frameKind)
+        protected D3D9RendererBase(int width, int height, PixelFormat format)
         {
-            Context = deviceContext ?? throw new ArgumentNullException(nameof(deviceContext));
-
             if (width <= 0) throw new ArgumentOutOfRangeException(nameof(width));
             if (height <= 0) throw new ArgumentOutOfRangeException(nameof(height));
 
             Width = width;
             Height = height;
-            FrameKind = frameKind;
+            Format = format;
         }
 
+        #region Create D3D9 Render Texture
+#if false
         /// <summary> 在共享 D3D9 Device 上重建独立的 A8R8G8B8 RenderTarget。 </summary>
         protected void CreateD3D9RenderTexture()
         {
+            var D3D9 = DeviceRegistry.AcquireDefault().D3D9;
+
             lock (D3D9.DeviceLock)
             {
                 CreateD3D9RenderTexture(D3D9.Device);
@@ -72,15 +63,15 @@ namespace SpaceCG.Rendering.D3D9
         /// <summary> 使用指定共享句柄创建 D3D9 RenderTarget。</summary>
         protected void CreateD3D9RenderTexture(ref IntPtr sharedHandle)
         {
+            var D3D9 = DeviceRegistry.AcquireDefault().D3D9;
             lock (D3D9.DeviceLock)
             {
                 CreateD3D9RenderTexture(D3D9.Device, ref sharedHandle);
             }
         }
-
-        #region 暂时不开放
+#endif
         /// <summary>使用共享 D3D9 Device 创建独立 RenderTarget。</summary>
-        private void CreateD3D9RenderTexture(DeviceEx device)
+        protected void CreateD3D9RenderTexture(Device device)
         {
             var sharedHandle = IntPtr.Zero;
             CreateD3D9RenderTexture(device, ref sharedHandle);
@@ -90,7 +81,7 @@ namespace SpaceCG.Rendering.D3D9
         /// <param name="sharedHandle">共享句柄；为零时创建独立纹理，非零时按共享资源创建。</param>
         /// <exception cref="ObjectDisposedException">渲染器已释放。</exception>
         /// <exception cref="ArgumentNullException"><paramref name="device"/> 为空或已释放。</exception>
-        private void CreateD3D9RenderTexture(DeviceEx device, ref IntPtr sharedHandle)
+        protected void CreateD3D9RenderTexture(Device device, ref IntPtr sharedHandle)
         {
             if (_disposed) throw new ObjectDisposedException(GetType().Name);
             if (device == null || device.IsDisposed) throw new ArgumentNullException(nameof(device));
@@ -100,27 +91,15 @@ namespace SpaceCG.Rendering.D3D9
 
             if (sharedHandle == null || sharedHandle == IntPtr.Zero)
             {
-                D3D9RenderTargetTexture = new Texture(device, Width, Height, 1, Usage.RenderTarget, Format.A8R8G8B8, Pool.Default);
+                D3D9RenderTargetTexture = new Texture(device, Width, Height, 1, Usage.RenderTarget, SharpDX.Direct3D9.Format.A8R8G8B8, Pool.Default);
             }
             else
             {
-                D3D9RenderTargetTexture = new Texture(device, Width, Height, 1, Usage.RenderTarget, Format.A8R8G8B8, Pool.Default, ref sharedHandle);
+                D3D9RenderTargetTexture = new Texture(device, Width, Height, 1, Usage.RenderTarget, SharpDX.Direct3D9.Format.A8R8G8B8, Pool.Default, ref sharedHandle);
             }
             D3D9RenderTargetSurface = D3D9RenderTargetTexture.GetSurfaceLevel(0);
         }
-        #endregion
-
-        /// <summary>
-        /// 判断当前渲染器是否可以渲染指定帧。
-        /// </summary>
-        /// <remarks>
-        /// 基类只检查 <see cref="FrameView.Kind"/>、宽高；资源类型、设备一致性和格式由派生类补充检查。
-        /// 对 D3D9 Surface 输入，派生类必须确认源 Surface 与当前 RenderTarget 位于同一个 D3D9 Device。
-        /// </remarks>
-        public virtual bool CanRender(FrameView frame)
-        {
-            return frame != null && frame.Kind == FrameKind && frame.Width == Width && frame.Height == Height;
-        }
+#endregion
 
         /// <summary>用 WPF <see cref="Color"/> 填充当前 RenderTarget。</summary>
         public void RenderColor(Color color)
@@ -130,23 +109,21 @@ namespace SpaceCG.Rendering.D3D9
             Surface surface = D3D9RenderTargetSurface;
             if (surface == null || surface.IsDisposed) return;
 
-            if (surface.Device == D3D9.Device)
-            {
-                lock (D3D9.DeviceLock)
-                {
-                    surface.Device.ColorFill(surface, new RawColorBGRA(color.B, color.G, color.R, color.A));
-                }
-            }
+            surface.Device.ColorFill(surface, new RawColorBGRA(color.B, color.G, color.R, color.A));
         }
 
         /// <summary>
         /// 渲染一帧到当前 D3D9 RenderTarget。
         /// </summary>
-        /// <remarks>
-        /// 派生实现必须在 <see cref="D3D9SharedDevice.DeviceLock"/> 内访问 D3D9 资源；
-        /// <see cref="FrameView"/> 是借用视图，Render 返回后不得继续持有 frame.Data、frame.Resource 或 SubresourceIndex。
-        /// </remarks>
-        public abstract void RenderFrame(FrameView frame);
+        public virtual void RenderFrame(FrameView frame)
+        {
+            if (frame == null) throw new ArgumentNullException(nameof(frame));
+            if (frame.Width != Width || frame.Height != Height || frame.Format != Format)
+            {
+                Trace.TraceWarning($"D3D9Renderer RenderFrame {frame.Width}x{frame.Height} {frame.Format}");
+                throw new InvalidOperationException("Frame size or format not match.");
+            }
+        }
 
         /// <inheritdoc /> 
         public virtual void Dispose()
@@ -185,7 +162,7 @@ namespace SpaceCG.Rendering.D3D9
         /// <exception cref="ArgumentException">目标或源指针为零。</exception>
         /// <exception cref="ArgumentOutOfRangeException">宽高或每像素字节数无效。</exception>
         /// <exception cref="InvalidOperationException">源或目标 stride 不足以容纳一行像素。</exception>
-        public static unsafe void CopyPixelsToIntPtr(IntPtr lockedPointer, int dstPitch, IntPtr source, int srcStride, int width, int height, int bytesPerPixel)
+        protected static unsafe void CopyPixelsToIntPtr(IntPtr lockedPointer, int dstPitch, IntPtr source, int srcStride, int width, int height, int bytesPerPixel)
         {
             if (lockedPointer == IntPtr.Zero) throw new ArgumentException("目标指针不能为零。", nameof(lockedPointer));
             if (source == IntPtr.Zero) throw new ArgumentException("源指针不能为零。", nameof(source));
@@ -226,7 +203,7 @@ namespace SpaceCG.Rendering.D3D9
         /// 调用方必须持有设备锁，且源文件尺寸、格式应与目标 Surface 一致。
         /// 拷贝失败时记录 Trace，不抛出异常。
         /// </remarks>
-        public static unsafe void CopyPixelsToTexture(byte* source, int srcLinesize, Surface target)
+        protected static unsafe void CopyPixelsToTexture(byte* source, int srcLinesize, Surface target)
         {
             if (source == null || srcLinesize <= 0 || target == null) return;
 
@@ -268,7 +245,7 @@ namespace SpaceCG.Rendering.D3D9
         }
         /// <summary>将 CPU 像素数据拷贝到 D3D9 Texture 的 Level 0 Surface。</summary>
         /// <remarks>行为与 <see cref="CopyPixelsToTexture(byte*, int, Surface)"/> 一致；调用方必须持有设备锁。</remarks>
-        public static unsafe void CopyPixelsToTexture(byte* source, int srcLinesize, Texture target)
+        protected static unsafe void CopyPixelsToTexture(byte* source, int srcLinesize, Texture target)
         {
             if (source == null || srcLinesize <= 0 || target == null) return;
 

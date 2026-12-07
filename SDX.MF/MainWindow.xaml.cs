@@ -99,7 +99,6 @@ namespace SDX.MF
 
             //_example05 = new Example05(Image_View);
             //_example05.Open(TestVideoUrl);
-
         }
 
         private void StopAllExamples()

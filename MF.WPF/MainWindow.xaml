@@ -5,26 +5,9 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:ctrl="clr-namespace:SharpMediaFoundationInterop.WPF;assembly=SharpMediaFoundationInterop.WPF"
         mc:Ignorable="d"
-        Title="MF.WPF - VideoControl 播放示例" Width="960" Height="600">
+        Title="MF.WPF - VideoControl 播放示例" Width="960" Height="600" Loaded="Window_Loaded">
 
-    <DockPanel>
-        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="8,8,8,8">
-            <Button Content="打开视频..." Click="OpenVideo_Click" Padding="12,5" Margin="0,0,8,0" />
-            <CheckBox x:Name="LoopingCheckBox" Content="循环播放" IsChecked="True"
-                      VerticalAlignment="Center" Margin="8,0,0,0"
-                      Checked="Looping_Changed" Unchecked="Looping_Changed" />
-            <TextBlock x:Name="StatusText" VerticalAlignment="Center" Margin="16,0,0,0"
-                       Foreground="Gray" Text="未打开媒体（示例支持 H264/H265/AV1 编码的 MP4）" />
-        </StackPanel>
-
-        <!--
-            VideoControl 关键属性：
-              Source   : IVideoSource（本示例用 VideoFileSource 打开本地 MP4）
-              AutoPlay : 赋值 Source 后是否自动播放（默认 true）
-              Looping  : 播到结尾自动循环
-              Mute     : 静音
-            解码、按帧率同步渲染（WriteableBitmap）与音频输出均由控件内部完成。
-        -->
-        <ctrl:VideoControl x:Name="Player" Looping="True" />
+    <DockPanel>        
+        <Image x:Name="Player" />
     </DockPanel>
 </Window>
