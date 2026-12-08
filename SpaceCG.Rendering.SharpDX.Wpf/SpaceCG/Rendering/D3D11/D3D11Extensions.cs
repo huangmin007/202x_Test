@@ -9,7 +9,7 @@ namespace SpaceCG.Rendering.D3D11
     /// <summary>
     /// D3D11 资源辅助扩展。
     /// </summary>
-    public static class D3D11ResourceExtensions
+    public static class D3D11Extensions
     {
         /// <summary>判断纹理是否创建为跨设备共享资源。</summary>
         public static bool IsShareable(this Texture2D texture)

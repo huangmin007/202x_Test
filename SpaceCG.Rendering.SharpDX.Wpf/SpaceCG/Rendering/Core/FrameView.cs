@@ -6,12 +6,7 @@ namespace SpaceCG.Rendering.Core
     /// <summary>
     /// 统一帧视图，供渲染器读取一帧数据。
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// 根据 <see cref="Format"/> 从 <see cref="Data"/>、<see cref="Linesize"/> 或 <see cref="Resource"/> 读取数据。
-    /// 本对象不拥有源对象生命周期，渲染器不得在 Render 返回后继续持有该视图。
-    /// </para>
-    /// </remarks>
+    /// <remarks>按 Format 决定从 Data/Linesize 还是 Resource 读取；仅借用源资源，不负责释放。</remarks>
     public sealed class FrameView : IDisposable
     {       
         /// <summary>帧宽，单位为像素。</summary>
@@ -44,8 +39,13 @@ namespace SpaceCG.Rendering.Core
         /// </remarks>
         public long Reserved { get; set; }
 
+        /// <summary>是否已释放。</summary>
+        public bool IsDisposed { get; private set; }
+
+        /// <summary>释放回调所需的原始对象。</summary>
         public object RawFrame { get; set; }
 
+        /// <summary>释放帧租约时调用；未设置时无需释放。</summary>
         public Action<object> Release { get; set; }
 
         private FrameView(int width, int height, PixelFormat format, IntPtr[] data, int[] linesize, object resource, int subresourceIndex, double pts, long sequence)
@@ -72,16 +72,17 @@ namespace SpaceCG.Rendering.Core
             return null;
         }
 
-        /// <inheritdoc /> 
+        /// <summary>释放帧租约：调用 Release 并标记已释放，不释放 Resource 本身。</summary>
         public void Dispose()
         {
+            IsDisposed = true;
             if (Release != null) Release(RawFrame);
         }
 
         /// <summary>创建 CPU 帧视图。</summary>
         /// <param name="width">帧宽，单位为像素。</param>
         /// <param name="height">帧高，单位为像素。</param>
-        /// <param name="format">DXGI 渲染格式。</param>
+        /// <param name="format">像素格式。</param>
         /// <param name="data">数据平面指针数组。</param>
         /// <param name="linesize">行步幅数组。</param>
         /// <param name="pts">显示时间戳，单位为秒。</param>
@@ -108,7 +109,7 @@ namespace SpaceCG.Rendering.Core
         /// <summary>创建 GPU(D3D9Surface / D3D11Texture2D / D3D12Resource /) 资源帧视图。</summary>
         /// <param name="width">帧宽，单位为像素。</param>
         /// <param name="height">帧高，单位为像素。</param>
-        /// <param name="format">DXGI 渲染格式。</param>
+        /// <param name="format">像素格式。</param>
         /// <param name="resource">GPU/WIC/外部资源对象。</param>
         /// <param name="subresourceIndex">D3D11 数组纹理子资源索引。</param>
         /// <param name="pts">显示时间戳，单位为秒。</param>

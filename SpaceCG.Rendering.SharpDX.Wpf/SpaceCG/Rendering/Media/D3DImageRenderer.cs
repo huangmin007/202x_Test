@@ -12,9 +12,7 @@ using SpaceCG.Rendering.D3D11;
 
 namespace SpaceCG.Rendering.Media
 {
-    /// <summary>
-    /// D3DImage 渲染器
-    /// </summary>
+    /// <summary>把帧渲染到 D3D9 RenderTarget，并作为 WPF ImageSource 呈现。</summary>
     public sealed class D3DImageRenderer : IMediaRenderer
     {
         /// <inheritdoc />
@@ -25,7 +23,7 @@ namespace SpaceCG.Rendering.Media
         private readonly D3DImage d3dImage;
 
         private IPixelRenderer pixelRenderer;
-        /// <summary> 是否使用 D3D11 像素渲染器 </summary>
+        /// <summary>保留字段；当前渲染器选择不受该属性影响。</summary>
         public bool UseD3D11Renderer { get; set; } = false;
 
         private readonly ConcurrentQueue<FrameView> Frames;
@@ -55,10 +53,8 @@ namespace SpaceCG.Rendering.Media
             SetBackBuffer(pixelRenderer.BackBuffer);
         }
         
-        /// <summary>
-        /// 设置 D3DImage 后台缓冲区
-        /// </summary>
-        /// <param name="backBuffer"></param>
+        /// <summary>设置 D3DImage 后台缓冲区。</summary>
+        /// <param name="backBuffer">D3D9 Surface 指针。</param>
         private void SetBackBuffer(IntPtr backBuffer)
         {
             if (backBuffer == null) backBuffer = IntPtr.Zero;
@@ -130,13 +126,13 @@ namespace SpaceCG.Rendering.Media
         /// <inheritdoc /> 
         public void RenderFrame(FrameView frame) => Frames.Enqueue(frame);
 
+        /// <summary>消费帧队列并按格式切换渲染器。</summary>
         private void RenderVideoFrameThread(CancellationToken cancellationToken)
         {
             while (true)
             {
                 if (cancellationToken == null || cancellationToken.IsCancellationRequested) break;
 
-                //Trace.WriteLine($"queue::{Frames.Count}");
                 if (Frames.IsEmpty || !Frames.TryDequeue(out var frame))
                 {
                     Thread.Sleep(2);
@@ -144,29 +140,24 @@ namespace SpaceCG.Rendering.Media
                 }
 
                 if (pixelRenderer == null || frame.Width != dirtyRect.Width || frame.Height != dirtyRect.Height || frame.Format != pixelFormat)
-                   //|| (pixelFormat == Core.PixelFormat.DXVA2_VLD || pixelFormat == Core.PixelFormat.D3D11))
                 {
                     switch (frame.Format)
                     {
                         case Core.PixelFormat.DXVA2_VLD:
-                            pixelRenderer = new D3D9SurfaceRenderer(frame.Width, frame.Height, frame.Format);
+                            pixelRenderer = new D3D9SurfaceRenderer(frame.Width, frame.Height);
                             break;
 
                         case Core.PixelFormat.D3D11:
-                            pixelRenderer = new D3D11SurfaceRenderer(frame.Width, frame.Height, frame.Format);
+                            pixelRenderer = new D3D11SurfaceRenderer(frame.Width, frame.Height);
                             break;
 
                         case Core.PixelFormat.NV12:
-                            //if (UseD3D11Renderer)
-                            pixelRenderer = new D3D11NV12Renderer(frame.Width, frame.Height, frame.Format);
-                            //else
-                            //pixelRenderer = new D3D9NV12Renderer(frame.Width, frame.Height, frame.Format);
+                            pixelRenderer = new D3D11NV12Renderer(frame.Width, frame.Height);
                             break;
 
                         case Core.PixelFormat.BGRA:
-                            // B8G8R8A8_UNorm GPU 纹理帧（如 MF MediaEngine TransferVideoFrame 输出），
-                            // 无需 VideoProcessor 色彩转换，直接 CopyResource 进共享纹理
-                            pixelRenderer = new D3D11BGRASurfaceRenderer(frame.Width, frame.Height, frame.Format);
+                            // BGRA8 纹理无需色彩转换，直接复制进共享纹理。
+                            pixelRenderer = new D3D11BGRASurfaceRenderer(frame.Width, frame.Height);
                             break;
                     }
 
@@ -180,13 +171,10 @@ namespace SpaceCG.Rendering.Media
                     Trace.WriteLine($"pixelRenderer BackBuffer");
                 }
 
-                // Render
                 try
                 {
                     if (pixelRenderer != null)
                         pixelRenderer.RenderFrame(frame);
-
-                    //SetBackBuffer(pixelRenderer.BackBuffer);
                 }
                 catch (Exception ex)
                 {
@@ -203,8 +191,6 @@ namespace SpaceCG.Rendering.Media
         /// <inheritdoc /> 
         public void ClearRenderer()
         {
-            //Frames.ClearAndDispose();
-
             while(!Frames.IsEmpty)
             {
                 if (Frames.TryDequeue(out var frame) && frame is IDisposable fd) 

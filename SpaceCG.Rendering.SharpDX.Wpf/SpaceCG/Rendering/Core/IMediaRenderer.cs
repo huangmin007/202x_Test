@@ -11,16 +11,12 @@ namespace SpaceCG.Rendering.Core
         /// <summary>可绑定到 WPF Image.Source 的图像源。</summary>
         ImageSource Source { get; }
 
-        /// <summary>
-        /// 渲染颜色
-        /// </summary>
-        /// <param name="color"></param>
+        /// <summary>用纯色填充渲染目标。</summary>
+        /// <param name="color">填充颜色。</param>
         void RenderColor(Color color);
 
-        /// <summary>
-        /// 渲染视频帧
-        /// </summary>
-        /// <param name="frame"></param>
+        /// <summary>提交一帧进行渲染。</summary>
+        /// <param name="frame">待渲染帧。</param>
         void RenderFrame(FrameView frame);
 
         /// <summary>提交显示更新。</summary>

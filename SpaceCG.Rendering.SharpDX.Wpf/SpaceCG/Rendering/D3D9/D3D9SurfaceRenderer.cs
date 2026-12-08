@@ -5,10 +5,7 @@ using SpaceCG.Rendering.Core;
 
 namespace SpaceCG.Rendering.D3D9
 {
-    /// <summary>
-    /// [GPU->GPU] D3D9 渲染 <see cref="PixelFormat.DXVA2_VLD"/> 像素格式的渲染器
-    /// <para>参考：https://www.cnblogs.com/judgeou/p/14724951.html </para>
-    /// </summary>
+    /// <summary>将 <see cref="PixelFormat.DXVA2_VLD"/> 格式的 D3D9 Surface 帧绘制到自有 RenderTarget；仅借用帧资源。</summary>
     public sealed class D3D9SurfaceRenderer : D3D9RendererBase
     {
         /// <summary>
@@ -16,8 +13,7 @@ namespace SpaceCG.Rendering.D3D9
         /// </summary>
         /// <param name="width"></param>
         /// <param name="height"></param>
-        /// <param name="format"></param>
-        public D3D9SurfaceRenderer(int width, int height, PixelFormat format) : base(width, height, format)
+        public D3D9SurfaceRenderer(int width, int height) : base(width, height, PixelFormat.DXVA2_VLD)
         {
         }
 
@@ -27,10 +23,16 @@ namespace SpaceCG.Rendering.D3D9
             base.RenderFrame(frame);
 
             var d3d9Surface = frame.GetResource<SharpDX.Direct3D9.Surface>();
-            if (d3d9Surface == null) return;
+            if (d3d9Surface == null || d3d9Surface.IsDisposed)
+            {
+                Trace.TraceWarning($"D3D9SurfaceRenderer: 帧资源不是有效的 Direct3D9.Surface（Resource={frame.Resource}）");
+                return;
+            }
 
-            if (D3D9RenderTargetTexture == null || D3D9RenderTargetSurface == null)
+            if (D3D9RenderTargetSurface == null)
+            {
                 CreateD3D9RenderTexture(d3d9Surface.Device);
+            }
 
             d3d9Surface.Device.StretchRectangle(d3d9Surface, D3D9RenderTargetSurface, TextureFilter.Linear);
         }

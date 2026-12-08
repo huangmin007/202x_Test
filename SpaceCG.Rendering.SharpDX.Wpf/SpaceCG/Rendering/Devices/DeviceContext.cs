@@ -2,22 +2,9 @@
 
 namespace SpaceCG.Rendering.Devices
 {
-    /// <summary>
-    /// 同一适配器上的 D3D9 / D3D11 共享设备组合。
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// 一个 DeviceContext 可被多个窗口和多个播放实例共享；不同适配器使用不同上下文。
-    /// 本类只管理共享设备与引用计数，自身不替代设备操作锁。
-    /// </para>
-    /// <para>
-    /// D3D9 操作必须持有 <see cref="D3D9SharedDevice.DeviceLock"/>；
-    /// D3D11 ImmediateContext 操作必须持有 <see cref="D3D11SharedDevice.ContextLock"/>。
-    /// 跨 D3D9 / D3D11 操作时统一按「业务锁 → D3D11.ContextLock → D3D9.DeviceLock」加锁，禁止反向嵌套。
-    /// 注册表引用计数的生命周期方法由 <see cref="DeviceRegistry"/> 内部加锁，调用方不要在设备锁内调用。
-    /// </para>
-    /// <para>本库仅面向 Windows 10 或更高版本。</para>
-    /// </remarks>
+    /// <summary>已禁用：同一适配器上的 D3D9/D3D11 共享设备组合。</summary>
+    /// <remarks>当前渲染器各自创建设备，不要使用本类。</remarks>
+    [Obsolete("不可使用", true)]
     public sealed class DeviceContext
     {
         private int _references;

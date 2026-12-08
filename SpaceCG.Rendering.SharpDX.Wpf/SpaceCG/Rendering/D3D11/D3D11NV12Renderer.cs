@@ -1,10 +1,11 @@
 ﻿using SharpDX.Direct3D11;
 using SpaceCG.Rendering.Core;
+using SpaceCG.Rendering.D3D9;
 
 namespace SpaceCG.Rendering.D3D11
 {
     /// <summary>
-    /// [CPU(Planer)-GPU] D3D11 渲染 <see cref="PixelFormat.NV12"/> 像素格式的渲染器
+    /// [CPU(Planar)-GPU] D3D11 渲染 <see cref="PixelFormat.NV12"/> 像素格式的渲染器
     /// </summary>
     public class D3D11NV12Renderer : D3D11VideoProcessorRenderer
     {
@@ -18,9 +19,12 @@ namespace SpaceCG.Rendering.D3D11
         /// </summary>
         /// <param name="width"></param>
         /// <param name="height"></param>
-        /// <param name="format"></param>
-        public D3D11NV12Renderer(int width, int height, PixelFormat format) : base(width, height, format)
+        public D3D11NV12Renderer(int width, int height) : base(width, height, PixelFormat.NV12)
         {
+            var adapterIndex = D3D9Extensions.SelectAdapterIndex();
+            var adapterLuid = D3D9Extensions.GetAdapterLuid(adapterIndex);
+            CreateD3D11Device(adapterLuid);
+
             var nv12Description = new Texture2DDescription
             {
                 Width = Width,
@@ -34,7 +38,7 @@ namespace SpaceCG.Rendering.D3D11
                 CpuAccessFlags = CpuAccessFlags.Write,
                 SampleDescription = new SharpDX.DXGI.SampleDescription(1, 0)
             };
-            D3D11NV12Texture = new Texture2D(Context.D3D11.Device, nv12Description);
+            D3D11NV12Texture = new Texture2D(D3D11Device, nv12Description);
         }
 
         /// <inheritdoc /> 
@@ -42,10 +46,10 @@ namespace SpaceCG.Rendering.D3D11
         {
             base.RenderFrame(frame);
 
-            // TODO: NV12 rendering
+            // 按紧密排列上传 Y/UV 平面（当前未处理非零 stride）。
             var yPitch = frame.Linesize[0];
             var uvPitch = frame.Linesize[1];
-            var deviceContext = Context.D3D11.Device.ImmediateContext;
+            var deviceContext = D3D11Device.ImmediateContext;
 
             try
             {

@@ -1,4 +1,5 @@
-﻿using SharpDX.Direct3D11;
+﻿using System.Diagnostics;
+using SharpDX.Direct3D11;
 using SpaceCG.Rendering.Core;
 
 namespace SpaceCG.Rendering.D3D11
@@ -13,8 +14,7 @@ namespace SpaceCG.Rendering.D3D11
         /// </summary>
         /// <param name="width"></param>
         /// <param name="height"></param>
-        /// <param name="format"></param>
-        public D3D11SurfaceRenderer(int width, int height, PixelFormat format) : base(width, height, format)
+        public D3D11SurfaceRenderer(int width, int height) : base(width, height, PixelFormat.D3D11)
         {
         }
 
@@ -24,8 +24,9 @@ namespace SpaceCG.Rendering.D3D11
             base.RenderFrame(frame);
 
             var texture2d = frame.GetResource<Texture2D>();
-            if (texture2d == null)
+            if (texture2d == null || texture2d.IsDisposed)
             {
+                Trace.TraceWarning($"D3D11SurfaceRenderer: 帧资源不是有效的 Direct3D11.Texture2D（Resource={frame.Resource}）");
                 return;
             }
 

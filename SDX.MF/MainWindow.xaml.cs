@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.Windows;
 using System.Windows.Input;
 using SharpDX.Direct3D11;
+using SharpDX.Direct3D9;
 using SharpDX.MediaFoundation;
 using SpaceCG.Rendering.Devices;
 
@@ -95,10 +96,41 @@ namespace SDX.MF
             //var dc = DeviceRegistry.AcquireDefault();
             //Trace.WriteLine(dc);
 
-            StartExample08();
+            //StartExample08();
 
             //_example05 = new Example05(Image_View);
             //_example05.Open(TestVideoUrl);
+
+            using (var direct3D = new Direct3DEx())
+            {
+                var count = direct3D.AdapterCount;
+                Trace.WriteLine($"AdapterCount:{count}");
+                for (var i = 0; i < count; i++)
+                {
+                    var id = direct3D.GetAdapterIdentifier(i);
+                    var luid = direct3D.GetAdapterLuid(i);
+                    Trace.WriteLine($"  {i}:{luid}  id:{id.VendorId:X4}");
+                }
+                //return direct3D.GetAdapterLuid(adapterIndex);
+            }
+
+            Trace.WriteLine($"--");
+        }
+
+
+        internal static int GetAdapterCount()
+        {
+            using (var direct3D = new Direct3D())
+                return direct3D.AdapterCount;
+        }
+
+        internal static long GetAdapterLuid(int adapterIndex)
+        {
+            if (adapterIndex < 0 || adapterIndex >= GetAdapterCount())
+                throw new ArgumentOutOfRangeException(nameof(adapterIndex));
+
+            using (var direct3D = new Direct3DEx())
+                return direct3D.GetAdapterLuid(adapterIndex);
         }
 
         private void StopAllExamples()
@@ -171,5 +203,7 @@ namespace SDX.MF
             _example08.Open(new Uri(TestVideoUrl));
             Trace.WriteLine("Started Example08: Native SourceReader + Hap decode");
         }
+
+
     }
 }

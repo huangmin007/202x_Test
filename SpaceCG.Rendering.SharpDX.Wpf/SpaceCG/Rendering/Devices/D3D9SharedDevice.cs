@@ -5,21 +5,9 @@ using SharpDX.Direct3D9;
 
 namespace SpaceCG.Rendering.Devices
 {
-    /// <summary>
-    /// 单个适配器上的 D3D9 共享设备。
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// 设备由 DeviceRegistry 按适配器索引管理，由 DeviceContext 持有。
-    /// <see cref="Device"/> 和 <see cref="Direct3D"/> 的首次访问会初始化设备，初始化由内部锁保护；
-    /// 初始化完成后，调用方访问或操作设备仍必须持有 <see cref="DeviceLock"/>。
-    /// </para>
-    /// <para>
-    /// D3D9 单独使用时按「业务锁 → DeviceLock」加锁；
-    /// 跨 D3D9 / D3D11 使用时按「业务锁 → D3D11.ContextLock → D3D9.DeviceLock」加锁，禁止反向嵌套。
-    /// </para>
-    /// <para>本库仅面向 Windows 10 或更高版本。</para>
-    /// </remarks>
+    /// <summary>已禁用：单个适配器上的 D3D9 共享设备。</summary>
+    /// <remarks>当前渲染器各自创建设备，不要使用本类。</remarks>
+    [Obsolete("不可使用", true)]
     public sealed class D3D9SharedDevice
     {
         private readonly object _initLock = new object();
@@ -134,7 +122,7 @@ namespace SpaceCG.Rendering.Devices
             }
         }
 
-        /// <inheritdoc /> 
+        /// <summary>释放共享设备（由 DeviceRegistry 调用）。</summary>
         internal void Dispose()
         {
             lock (_initLock)
@@ -148,7 +136,7 @@ namespace SpaceCG.Rendering.Devices
             }
         }
 
-        /// <inheritdoc /> 
+        /// <summary>返回设备状态摘要。</summary>
         public override string ToString()
         {
             return $"IsInitialized:{_initialized} AdapterIndex:{_adapterIndex} AdapterLuid:{_adapterLuid}";

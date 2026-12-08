@@ -7,21 +7,9 @@ using SharpDX.DXGI;
 
 namespace SpaceCG.Rendering.Devices
 {
-    /// <summary>
-    /// 单个适配器上的 D3D11 共享设备。
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// 设备由 DeviceRegistry 按适配器索引管理，由 DeviceContext 持有；内部用 D3D9 适配器 LUID 找到同一 GPU。
-    /// <see cref="Device"/> 的首次访问会初始化设备，初始化由内部锁保护；初始化完成后，
-    /// 调用方使用 <see cref="SharpDX.Direct3D11.Device.ImmediateContext"/> 或操作 D3D11 资源必须持有 <see cref="ContextLock"/>。
-    /// </para>
-    /// <para>
-    /// D3D11 单独使用时按「业务锁 → ContextLock」加锁；
-    /// 跨 D3D9 / D3D11 使用时按「业务锁 → D3D11.ContextLock → D3D9.DeviceLock」加锁，禁止反向嵌套。
-    /// </para>
-    /// <para>本库仅面向 Windows 10 或更高版本。</para>
-    /// </remarks>
+    /// <summary>已禁用：单个适配器上的 D3D11 共享设备。</summary>
+    /// <remarks>当前渲染器各自创建设备，不要使用本类。</remarks>
+    [Obsolete("不可使用", true)]
     public sealed class D3D11SharedDevice
     {
         private readonly object _initLock = new object();

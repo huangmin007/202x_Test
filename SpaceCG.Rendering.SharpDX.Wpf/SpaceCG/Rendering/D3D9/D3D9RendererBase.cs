@@ -1,16 +1,14 @@
 ﻿using System;
 using System.Diagnostics;
+using SharpDX;
 using SharpDX.Direct3D9;
 using SharpDX.Mathematics.Interop;
 using SpaceCG.Rendering.Core;
-using SpaceCG.Rendering.Devices;
 using Color = System.Windows.Media.Color;
 
 namespace SpaceCG.Rendering.D3D9
 {
-    /// <summary>
-    /// D3D9 渲染器基类，持有 A8R8G8B8 RenderTarget 供 WPF D3DImage 使用。
-    /// </summary>
+    /// <summary>自行创建 D3D9 设备，并持有供 D3DImage 使用的 A8R8G8B8 RenderTarget。</summary>
     public abstract class D3D9RendererBase : IPixelRenderer, IDisposable
     {
         private volatile bool _disposed;
@@ -33,9 +31,14 @@ namespace SpaceCG.Rendering.D3D9
         /// <summary>D3D9 RenderTarget Surface（Level 0），也是 D3DImage 的后台缓冲区来源。</summary>
         protected Surface D3D9RenderTargetSurface { get; private set; }
 
-        /// <summary> D3DImage 使用的后台缓冲区指针，即 RenderTarget Surface 的原生指针。</summary>
-        /// <remarks> 该指针由本渲染器借用给 WPF，不由 WPF 拥有释放责任；RenderTarget 重建或渲染器释放后指针失效，不得继续缓存使用。</remarks>
+        /// <summary>D3DImage 后台缓冲指针；RT 重建或释放后失效，不得缓存。</summary>
         public IntPtr BackBuffer => D3D9RenderTargetSurface != null && !D3D9RenderTargetSurface.IsDisposed ? D3D9RenderTargetSurface.NativePointer : IntPtr.Zero;
+
+        private DeviceEx _deviceEx;
+        private Direct3DEx _direct3DEx;
+
+        /// <summary> 设备的适配器索引 </summary> 
+        public int AdapterIndex { get; private set; } = -1;
 
         /// <summary>创建 D3D9 渲染器基类。</summary>
         protected D3D9RendererBase(int width, int height, PixelFormat format)
@@ -48,40 +51,61 @@ namespace SpaceCG.Rendering.D3D9
             Format = format;
         }
 
-        #region Create D3D9 Render Texture
-#if false
-        /// <summary> 在共享 D3D9 Device 上重建独立的 A8R8G8B8 RenderTarget。 </summary>
-        protected void CreateD3D9RenderTexture()
+        #region Create D3D9 Device & Render Texture        
+        /// <summary>创建 D3D9 设备。</summary>
+        protected void CreateD3D9Device(int adapterIndex)
         {
-            var D3D9 = DeviceRegistry.AcquireDefault().D3D9;
+            if (_direct3DEx != null || _deviceEx != null)
+            {
+                Trace.TraceWarning($"请勿重复创建 D3D9 Device。");
+                return;
+            }
 
-            lock (D3D9.DeviceLock)
+            var adapterCount = -1;
+            using (var direct3DEx = new Direct3DEx())
+                adapterCount = direct3DEx.AdapterCount;
+            
+            if (adapterIndex < 0 || adapterIndex >= adapterCount)
+                throw new ArgumentOutOfRangeException(nameof(adapterIndex));
+
+            _direct3DEx = new Direct3DEx();
+            var displayMode = _direct3DEx.GetAdapterDisplayMode(adapterIndex);
+
+            var parameters = new PresentParameters
             {
-                CreateD3D9RenderTexture(D3D9.Device);
-            }
-        }
-        /// <summary> 使用指定共享句柄创建 D3D9 RenderTarget。</summary>
-        protected void CreateD3D9RenderTexture(ref IntPtr sharedHandle)
-        {
-            var D3D9 = DeviceRegistry.AcquireDefault().D3D9;
-            lock (D3D9.DeviceLock)
+                Windowed = true,
+                DeviceWindowHandle = NativeMethods.GetDesktopWindow(),
+                SwapEffect = SwapEffect.Discard,
+                PresentFlags = PresentFlags.Video,
+                PresentationInterval = PresentInterval.Immediate,
+                EnableAutoDepthStencil = false,
+                BackBufferCount = 1,
+                BackBufferWidth = displayMode.Width,
+                BackBufferHeight = displayMode.Height,
+                BackBufferFormat = displayMode.Format,
+            };
+            var flags = CreateFlags.Multithreaded | CreateFlags.FpuPreserve;
+            try
             {
-                CreateD3D9RenderTexture(D3D9.Device, ref sharedHandle);
+                _deviceEx = new DeviceEx(_direct3DEx, adapterIndex, DeviceType.Hardware, IntPtr.Zero, flags | CreateFlags.HardwareVertexProcessing, parameters);
             }
+            catch (SharpDXException ex)
+            {
+                Trace.TraceWarning($"D3D9 Device hardware vertex processing unavailable: {ex.Message}");
+                _deviceEx = new DeviceEx(_direct3DEx, adapterIndex, DeviceType.Hardware, IntPtr.Zero, flags | CreateFlags.SoftwareVertexProcessing, parameters);
+            }
+
+            Result result = _deviceEx.TestCooperativeLevel();
+            if (result.Failure)
+                throw new InvalidOperationException($"D3D9 设备协作级别异常：{result}");
+
+            AdapterIndex = adapterIndex;
         }
-#endif
-        /// <summary>使用共享 D3D9 Device 创建独立 RenderTarget。</summary>
+        /// <summary>在自有设备上创建 RenderTarget。</summary>
+        protected void CreateD3D9RenderTexture() => CreateD3D9RenderTexture(_deviceEx);
+        
+        /// <summary>在指定设备上创建 RenderTarget。</summary>
         protected void CreateD3D9RenderTexture(Device device)
-        {
-            var sharedHandle = IntPtr.Zero;
-            CreateD3D9RenderTexture(device, ref sharedHandle);
-        }
-        /// <summary> 创建 D3D9 RenderTarget 内部实现。</summary>
-        /// <param name="device">用于创建纹理的 D3D9 Device。</param>
-        /// <param name="sharedHandle">共享句柄；为零时创建独立纹理，非零时按共享资源创建。</param>
-        /// <exception cref="ObjectDisposedException">渲染器已释放。</exception>
-        /// <exception cref="ArgumentNullException"><paramref name="device"/> 为空或已释放。</exception>
-        protected void CreateD3D9RenderTexture(Device device, ref IntPtr sharedHandle)
         {
             if (_disposed) throw new ObjectDisposedException(GetType().Name);
             if (device == null || device.IsDisposed) throw new ArgumentNullException(nameof(device));
@@ -89,17 +113,50 @@ namespace SpaceCG.Rendering.D3D9
             try { D3D9RenderTargetTexture?.Dispose(); } finally { D3D9RenderTargetTexture = null; }
             try { D3D9RenderTargetSurface?.Dispose(); } finally { D3D9RenderTargetSurface = null; }
 
-            if (sharedHandle == null || sharedHandle == IntPtr.Zero)
-            {
-                D3D9RenderTargetTexture = new Texture(device, Width, Height, 1, Usage.RenderTarget, SharpDX.Direct3D9.Format.A8R8G8B8, Pool.Default);
-            }
-            else
-            {
-                D3D9RenderTargetTexture = new Texture(device, Width, Height, 1, Usage.RenderTarget, SharpDX.Direct3D9.Format.A8R8G8B8, Pool.Default, ref sharedHandle);
-            }
+            D3D9RenderTargetTexture = new Texture(device, Width, Height, 1, Usage.RenderTarget, SharpDX.Direct3D9.Format.A8R8G8B8, Pool.Default);
             D3D9RenderTargetSurface = D3D9RenderTargetTexture.GetSurfaceLevel(0);
         }
-#endregion
+
+        /// <summary>按适配器 LUID 找到适配器，在自有设备上用共享句柄创建 RenderTarget。</summary>
+        protected void CreateD3D9RenderTexture(long adapterLuid, ref IntPtr sharedHandle)
+        {
+            if (_disposed) throw new ObjectDisposedException(GetType().Name);
+
+            var adapterIndex = -1;
+            using (var direct3DEx = new Direct3DEx())
+            {
+                var adapterCount = direct3DEx.AdapterCount;
+                for (var i = 0; i < adapterCount; i++)
+                {
+                    if (direct3DEx.GetAdapterLuid(i) == adapterLuid)
+                    {
+                        adapterIndex = i;
+                        break;
+                    }
+                }
+            }
+
+            if (adapterIndex < 0) throw new ArgumentOutOfRangeException(nameof(adapterIndex));
+            if (sharedHandle == null || sharedHandle == IntPtr.Zero) throw new ArgumentNullException(nameof(sharedHandle));
+
+            CreateD3D9Device(adapterIndex);
+            CreateD3D9RenderTexture(_deviceEx, ref sharedHandle);
+        }
+
+        /// <summary>创建 RenderTarget 内部实现；sharedHandle 为零时创建独立纹理。</summary>
+        private void CreateD3D9RenderTexture(Device device, ref IntPtr sharedHandle)
+        {
+            if (_disposed) throw new ObjectDisposedException(GetType().Name);
+            if (device == null || device.IsDisposed) throw new ArgumentNullException(nameof(device));
+            if (sharedHandle == null || sharedHandle == IntPtr.Zero) throw new ArgumentNullException(nameof(sharedHandle));
+
+            try { D3D9RenderTargetTexture?.Dispose(); } finally { D3D9RenderTargetTexture = null; }
+            try { D3D9RenderTargetSurface?.Dispose(); } finally { D3D9RenderTargetSurface = null; }
+
+            D3D9RenderTargetTexture = new Texture(device, Width, Height, 1, Usage.RenderTarget, SharpDX.Direct3D9.Format.A8R8G8B8, Pool.Default, ref sharedHandle);
+            D3D9RenderTargetSurface = D3D9RenderTargetTexture.GetSurfaceLevel(0);
+        }
+        #endregion
 
         /// <summary>用 WPF <see cref="Color"/> 填充当前 RenderTarget。</summary>
         public void RenderColor(Color color)
@@ -112,9 +169,7 @@ namespace SpaceCG.Rendering.D3D9
             surface.Device.ColorFill(surface, new RawColorBGRA(color.B, color.G, color.R, color.A));
         }
 
-        /// <summary>
-        /// 渲染一帧到当前 D3D9 RenderTarget。
-        /// </summary>
+        /// <summary>渲染一帧到当前 RenderTarget。</summary>
         public virtual void RenderFrame(FrameView frame)
         {
             if (frame == null) throw new ArgumentNullException(nameof(frame));
@@ -133,126 +188,11 @@ namespace SpaceCG.Rendering.D3D9
 
             try { D3D9RenderTargetTexture?.Dispose(); } finally { D3D9RenderTargetTexture = null; }
             try { D3D9RenderTargetSurface?.Dispose(); } finally { D3D9RenderTargetSurface = null; }
+
+            try { _deviceEx?.Dispose(); } finally { _deviceEx = null; }
+            try { _direct3DEx?.Dispose(); } finally { _direct3DEx = null; }
         }
 
-        /// <summary>
-        /// 将 CPU 像素数据复制到已锁定的目标缓冲区指针。
-        /// </summary>
-        /// <param name="lockedPointer">目标 Surface 已锁定后的第 0 行数据指针，即 DataBox.DataPointer；不能为零。</param>
-        /// <param name="dstPitch">目标 Surface 的行步幅，单位为字节；D3D9 通常传 DataBox.Pitch，必须为正且不小于一行字节数。</param>
-        /// <param name="source">源图像 scan line 0 的指针，即显示顺序第 0 行；不能为零。</param>
-        /// <param name="srcStride">源图像行步幅，单位为字节；0 表示紧密排列，正数表示向下移动时地址递增，负数表示向下移动时地址递减。</param>
-        /// <param name="width">图像宽度，单位为像素。</param>
-        /// <param name="height">图像高度，单位为像素行数。</param>
-        /// <param name="bytesPerPixel">每像素字节数。</param>
-        /// <remarks>
-        /// <para>
-        /// 本方法不负责 LockRectangle / UnlockRectangle，也不加锁；
-        /// 调用方必须保证目标 Surface 已锁定，并在持有 <see cref="D3D9SharedDevice.DeviceLock"/> 期间调用。
-        /// </para>
-        /// <para>
-        /// 源指针 <paramref name="source"/> 必须指向显示顺序第 0 行，而不是把底层缓冲区最低地址当成第 0 行。
-        /// 当 <paramref name="srcStride"/> 为负数时，后续行位于更低地址：source + y * srcStride。
-        /// 这一步与 FFmpeg 的负 linesize 和 Media Foundation 的 bottom-up stride 语义一致。
-        /// </para>
-        /// <para>
-        /// 方法先调用 MFCopyImage；失败时逐行回退。目标 padding 不会被覆盖。
-        /// </para>
-        /// </remarks>
-        /// <exception cref="ArgumentException">目标或源指针为零。</exception>
-        /// <exception cref="ArgumentOutOfRangeException">宽高或每像素字节数无效。</exception>
-        /// <exception cref="InvalidOperationException">源或目标 stride 不足以容纳一行像素。</exception>
-        protected static unsafe void CopyPixelsToIntPtr(IntPtr lockedPointer, int dstPitch, IntPtr source, int srcStride, int width, int height, int bytesPerPixel)
-        {
-            if (lockedPointer == IntPtr.Zero) throw new ArgumentException("目标指针不能为零。", nameof(lockedPointer));
-            if (source == IntPtr.Zero) throw new ArgumentException("源指针不能为零。", nameof(source));
-            if (width <= 0) throw new ArgumentOutOfRangeException(nameof(width));
-            if (height <= 0) throw new ArgumentOutOfRangeException(nameof(height));
-            if (bytesPerPixel <= 0) throw new ArgumentOutOfRangeException(nameof(bytesPerPixel));
 
-            long lineBytes64 = (long)width * bytesPerPixel;
-            if (lineBytes64 > int.MaxValue)
-                throw new InvalidOperationException($"单行字节数超过 int 范围：width={width}, bytesPerPixel={bytesPerPixel}。");
-
-            int lineBytes = (int)lineBytes64;
-            int effectiveSrcStride = srcStride == 0 ? lineBytes : srcStride;
-            long absSrcStride = Math.Abs((long)effectiveSrcStride);
-
-            if (absSrcStride < lineBytes || dstPitch < lineBytes)
-                throw new InvalidOperationException($"Stride 不足：srcStride={srcStride}, dstPitch={dstPitch}, lineBytes={lineBytes}。");
-
-            int hr = NativeMethods.MFCopyImage((byte*)lockedPointer, dstPitch, (byte*)source, effectiveSrcStride, lineBytes, height);
-            if (hr == 0) return;
-
-            byte* dst = (byte*)lockedPointer;
-            byte* src = (byte*)source;
-
-            for (int y = 0; y < height; y++)
-            {
-                byte* srcRow = src + (long)y * effectiveSrcStride;
-                byte* dstRow = dst + (long)y * dstPitch;
-                Buffer.MemoryCopy(srcRow, dstRow, lineBytes, lineBytes);
-            }
-        }
-
-        /// <summary>
-        /// 将 CPU 紧密像素数据拷贝到 D3D9 Surface。
-        /// </summary>
-        /// <remarks>
-        /// 本方法内部执行 LockRectangle / UnlockRectangle，但不负责 <see cref="D3D9SharedDevice.DeviceLock"/>；
-        /// 调用方必须持有设备锁，且源文件尺寸、格式应与目标 Surface 一致。
-        /// 拷贝失败时记录 Trace，不抛出异常。
-        /// </remarks>
-        protected static unsafe void CopyPixelsToTexture(byte* source, int srcLinesize, Surface target)
-        {
-            if (source == null || srcLinesize <= 0 || target == null) return;
-
-            var width = target.Description.Width;
-            var height = target.Description.Height;
-
-            try
-            {
-                var surfaceData = target.LockRectangle(LockFlags.Discard);
-
-                var dstLineSize = surfaceData.Pitch;
-                var dataPointer = (byte*)surfaceData.DataPointer;
-
-                //int hr = NativeMethods.MFCopyImage(dataPointer, dstLineSize, source, srcLinesize, width, height);
-                //if (hr == 0) return;
-
-                if (dstLineSize == srcLinesize || dstLineSize % srcLinesize == 0)
-                {
-                    var packetSize = srcLinesize * height;
-                    Buffer.MemoryCopy(source, dataPointer, packetSize, packetSize);
-                }
-                else
-                {
-                    var lineSize = Math.Min(dstLineSize, srcLinesize);
-                    for (int y = 0; y < height; y++)
-                    {
-                        Buffer.MemoryCopy((source + y * srcLinesize), dataPointer + y * dstLineSize, lineSize, lineSize);
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                Trace.TraceError($"像素拷贝异常：{ex.Message}");
-            }
-            finally
-            {
-                target.UnlockRectangle();
-            }
-        }
-        /// <summary>将 CPU 像素数据拷贝到 D3D9 Texture 的 Level 0 Surface。</summary>
-        /// <remarks>行为与 <see cref="CopyPixelsToTexture(byte*, int, Surface)"/> 一致；调用方必须持有设备锁。</remarks>
-        protected static unsafe void CopyPixelsToTexture(byte* source, int srcLinesize, Texture target)
-        {
-            if (source == null || srcLinesize <= 0 || target == null) return;
-
-            using (Surface surface = target.GetSurfaceLevel(0))
-            {
-                CopyPixelsToTexture(source, srcLinesize, surface);
-            }
-        }
     }
 }

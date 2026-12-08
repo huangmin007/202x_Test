@@ -615,7 +615,7 @@
         /// <summary>Direct3D12 硬件表面；Hardware surfaces for Direct3D 12</summary>
         D3D12 = 227,
 
-        /// <summary>像素格式数量边界（FFmpeg 专用，跨版本链接时不可依赖）；number of pixel formats</summary>
+        /// <summary>像素格式数量边界；number of pixel formats</summary>
         NB = 228,
     }
 

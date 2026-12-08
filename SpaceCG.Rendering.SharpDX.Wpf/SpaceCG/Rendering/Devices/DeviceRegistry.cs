@@ -4,20 +4,9 @@ using System.Diagnostics;
 
 namespace SpaceCG.Rendering.Devices
 {
-    /// <summary>
-    /// 按适配器索引管理 DeviceContext。
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// 多窗口、多播放实例应通过本类获取同一适配器上的设备上下文；不同适配器使用不同上下文。
-    /// 每个使用者获取后必须调用 <see cref="Release"/>。
-    /// </para>
-    /// <para>
-    /// <c>Acquire</c>、<c>Release</c> 和 <c>Shutdown</c> 由注册表内部锁保护，调用方不需要额外加锁；
-    /// 不要在持有 <see cref="D3D9SharedDevice.DeviceLock"/> 或 <see cref="D3D11SharedDevice.ContextLock"/> 时调用这些生命周期方法。
-    /// </para>
-    /// <para>本库仅面向 Windows 10 或更高版本。</para>
-    /// </remarks>
+    /// <summary>已禁用：按适配器共享设备上下文的旧实现。</summary>
+    /// <remarks>当前渲染器各自创建设备，不要使用本类。</remarks>
+    [Obsolete("不可使用", true)]
     public static class DeviceRegistry
     {
         private static readonly object SyncRoot = new object();

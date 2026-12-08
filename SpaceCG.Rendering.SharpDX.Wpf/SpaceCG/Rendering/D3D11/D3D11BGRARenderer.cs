@@ -6,9 +6,7 @@ using System.Threading.Tasks;
 
 namespace SpaceCG.Rendering.D3D11
 {
-    /// <summary>
-    /// [CPU-GPU]
-    /// </summary>
+    /// <summary>占位类：CPU 到 GPU 的 BGRA 渲染器尚未实现。</summary>
     public sealed class D3D11BGRARenderer
     {
     }
