@@ -17,7 +17,7 @@ namespace SpaceCG.Rendering.D3D11
         /// <summary>D3D11 BGRA8 共享纹理，作为渲染输出目标。</summary>
         protected Texture2D D3D11BGRASharedTexture { get; private set; }
 
-        /// <summary>本渲染器持有的 D3D11 设备。</summary>
+        /// <summary> 自创建的 D3D11 设备。</summary>
         protected SharpDX.Direct3D11.Device D3D11Device { get; private set; }
 
         /// <summary>当前设备所在适配器的 LUID。</summary>
@@ -33,8 +33,12 @@ namespace SpaceCG.Rendering.D3D11
         /// <param name="adapterLuid">适配器 LUID。</param>
         protected void CreateD3D11Device(long adapterLuid)
         {
+            if (D3D11Device != null)
+            {
+                Trace.TraceWarning($"请勿重复创建 D3D11 Device。");
+                return;
+            }
             if (adapterLuid < 0) throw new ArgumentException(nameof(adapterLuid));
-            if (D3D11Device != null) return;
 
             var flags = DeviceCreationFlags.BgraSupport | DeviceCreationFlags.VideoSupport;
             FeatureLevel[][] levelGroups =
@@ -88,7 +92,8 @@ namespace SpaceCG.Rendering.D3D11
         /// <summary>创建 BGRA8 共享纹理，并以其共享句柄创建 D3D9 RenderTarget。</summary>
         protected void CreateD3D11SharedTexture(SharpDX.Direct3D11.Device d3d11Device)
         {
-            if (d3d11Device == null || d3d11Device.IsDisposed) throw new ArgumentNullException(nameof(d3d11Device));
+            if (d3d11Device == null || d3d11Device.IsDisposed) 
+                throw new ArgumentNullException(nameof(d3d11Device));
 
             try { D3D11BGRASharedTexture?.Dispose(); } finally { D3D11BGRASharedTexture = null; }
 

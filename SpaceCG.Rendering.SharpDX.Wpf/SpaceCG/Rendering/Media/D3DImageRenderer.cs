@@ -9,6 +9,7 @@ using SpaceCG.Rendering.Core;
 using System.Windows.Media;
 using SpaceCG.Rendering.D3D9;
 using SpaceCG.Rendering.D3D11;
+using SharpDX.Direct3D11;
 
 namespace SpaceCG.Rendering.Media
 {
@@ -167,14 +168,15 @@ namespace SpaceCG.Rendering.Media
                     dirtyRect.Height = frame.Height;
                     pixelFormat = frame.Format;
                     SetBackBuffer(pixelRenderer.BackBuffer);
-
-                    Trace.WriteLine($"pixelRenderer BackBuffer");
                 }
 
                 try
                 {
                     if (pixelRenderer != null)
                         pixelRenderer.RenderFrame(frame);
+
+                    SetBackBuffer(pixelRenderer.BackBuffer);
+
                 }
                 catch (Exception ex)
                 {

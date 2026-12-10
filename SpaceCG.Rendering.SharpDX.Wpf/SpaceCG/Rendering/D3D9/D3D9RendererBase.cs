@@ -34,8 +34,10 @@ namespace SpaceCG.Rendering.D3D9
         /// <summary>D3DImage 后台缓冲指针；RT 重建或释放后失效，不得缓存。</summary>
         public IntPtr BackBuffer => D3D9RenderTargetSurface != null && !D3D9RenderTargetSurface.IsDisposed ? D3D9RenderTargetSurface.NativePointer : IntPtr.Zero;
 
-        private DeviceEx _deviceEx;
-        private Direct3DEx _direct3DEx;
+        private readonly Direct3DEx _direct3DEx;
+
+        /// <summary> 自创建的 D3D9 设备 </summary> 
+        protected DeviceEx D3D9Device { get; private set; }
 
         /// <summary> 设备的适配器索引 </summary> 
         public int AdapterIndex { get; private set; } = -1;
@@ -49,26 +51,23 @@ namespace SpaceCG.Rendering.D3D9
             Width = width;
             Height = height;
             Format = format;
+
+            _direct3DEx = new Direct3DEx();
         }
 
         #region Create D3D9 Device & Render Texture        
         /// <summary>创建 D3D9 设备。</summary>
         protected void CreateD3D9Device(int adapterIndex)
         {
-            if (_direct3DEx != null || _deviceEx != null)
+            if (D3D9Device != null)
             {
                 Trace.TraceWarning($"请勿重复创建 D3D9 Device。");
                 return;
             }
 
-            var adapterCount = -1;
-            using (var direct3DEx = new Direct3DEx())
-                adapterCount = direct3DEx.AdapterCount;
-            
-            if (adapterIndex < 0 || adapterIndex >= adapterCount)
+            if (adapterIndex < 0 || adapterIndex >= _direct3DEx.AdapterCount)
                 throw new ArgumentOutOfRangeException(nameof(adapterIndex));
 
-            _direct3DEx = new Direct3DEx();
             var displayMode = _direct3DEx.GetAdapterDisplayMode(adapterIndex);
 
             var parameters = new PresentParameters
@@ -87,22 +86,29 @@ namespace SpaceCG.Rendering.D3D9
             var flags = CreateFlags.Multithreaded | CreateFlags.FpuPreserve;
             try
             {
-                _deviceEx = new DeviceEx(_direct3DEx, adapterIndex, DeviceType.Hardware, IntPtr.Zero, flags | CreateFlags.HardwareVertexProcessing, parameters);
+                D3D9Device = new DeviceEx(_direct3DEx, adapterIndex, DeviceType.Hardware, IntPtr.Zero, flags | CreateFlags.HardwareVertexProcessing, parameters);
             }
             catch (SharpDXException ex)
             {
                 Trace.TraceWarning($"D3D9 Device hardware vertex processing unavailable: {ex.Message}");
-                _deviceEx = new DeviceEx(_direct3DEx, adapterIndex, DeviceType.Hardware, IntPtr.Zero, flags | CreateFlags.SoftwareVertexProcessing, parameters);
+                D3D9Device = new DeviceEx(_direct3DEx, adapterIndex, DeviceType.Hardware, IntPtr.Zero, flags | CreateFlags.SoftwareVertexProcessing, parameters);
             }
 
-            Result result = _deviceEx.TestCooperativeLevel();
+            Result result = D3D9Device.TestCooperativeLevel();
             if (result.Failure)
                 throw new InvalidOperationException($"D3D9 设备协作级别异常：{result}");
 
             AdapterIndex = adapterIndex;
         }
+
         /// <summary>在自有设备上创建 RenderTarget。</summary>
-        protected void CreateD3D9RenderTexture() => CreateD3D9RenderTexture(_deviceEx);
+        protected void CreateD3D9RenderTexture()
+        {
+            var adapterIndex = D3D9Extensions.SelectAdapterIndex();
+
+            CreateD3D9Device(adapterIndex);
+            CreateD3D9RenderTexture(D3D9Device);
+        }
         
         /// <summary>在指定设备上创建 RenderTarget。</summary>
         protected void CreateD3D9RenderTexture(Device device)
@@ -123,16 +129,13 @@ namespace SpaceCG.Rendering.D3D9
             if (_disposed) throw new ObjectDisposedException(GetType().Name);
 
             var adapterIndex = -1;
-            using (var direct3DEx = new Direct3DEx())
+            var adapterCount = _direct3DEx.AdapterCount;
+            for (var i = 0; i < adapterCount; i++)
             {
-                var adapterCount = direct3DEx.AdapterCount;
-                for (var i = 0; i < adapterCount; i++)
+                if (_direct3DEx.GetAdapterLuid(i) == adapterLuid)
                 {
-                    if (direct3DEx.GetAdapterLuid(i) == adapterLuid)
-                    {
-                        adapterIndex = i;
-                        break;
-                    }
+                    adapterIndex = i;
+                    break;
                 }
             }
 
@@ -140,7 +143,7 @@ namespace SpaceCG.Rendering.D3D9
             if (sharedHandle == null || sharedHandle == IntPtr.Zero) throw new ArgumentNullException(nameof(sharedHandle));
 
             CreateD3D9Device(adapterIndex);
-            CreateD3D9RenderTexture(_deviceEx, ref sharedHandle);
+            CreateD3D9RenderTexture(D3D9Device, ref sharedHandle);
         }
 
         /// <summary>创建 RenderTarget 内部实现；sharedHandle 为零时创建独立纹理。</summary>
@@ -189,8 +192,8 @@ namespace SpaceCG.Rendering.D3D9
             try { D3D9RenderTargetTexture?.Dispose(); } finally { D3D9RenderTargetTexture = null; }
             try { D3D9RenderTargetSurface?.Dispose(); } finally { D3D9RenderTargetSurface = null; }
 
-            try { _deviceEx?.Dispose(); } finally { _deviceEx = null; }
-            try { _direct3DEx?.Dispose(); } finally { _direct3DEx = null; }
+            try { D3D9Device?.Dispose(); } finally { D3D9Device = null; }
+            try { _direct3DEx?.Dispose(); } finally {  }
         }
 
 

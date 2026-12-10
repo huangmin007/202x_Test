@@ -26,7 +26,8 @@ namespace MF.WPF
             MediaManagerStartup();
 
             // 默认播放项目自带测试视频（csproj 已配置拷贝到输出目录）
-            var file = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Media", "bunny.mp4");
+            //var file = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Media", "bunny.mp4");
+            var file = "D:\\Videos\\TestVideo\\LoopVideoB.mp4";
             if (!File.Exists(file))
             {
                 MessageBox.Show($"测试视频不存在：{file}");

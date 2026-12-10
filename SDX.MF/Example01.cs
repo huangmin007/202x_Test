@@ -16,9 +16,7 @@ namespace SDX.MF
     {
         public MediaBuffer Buffer { get; set; }
 
-        /// <summary>
-        /// ms
-        /// </summary>
+        /// <summary>  ms  </summary>
         public long Timestamp { get; set; }
 
         public SourceReaderFlags SourceReaderFlags { get; set; }

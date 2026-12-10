@@ -2,12 +2,17 @@
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.IO.Ports;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Input;
+using NModbus;
+using NModbus.Serial;
 using SharpDX.Direct3D11;
 using SharpDX.Direct3D9;
 using SharpDX.MediaFoundation;
-using SpaceCG.Rendering.Devices;
 
 namespace SDX.MF
 {
@@ -37,6 +42,11 @@ namespace SDX.MF
         private Example07 _example07;
         private Example08 _example08;
 
+        private SerialPort serialPort;
+        private IModbusMaster modbusMaster;
+        private Task loopTask;
+        private CancellationTokenSource cancellationTokenSource;
+
         public MainWindow()
         {
             InitializeComponent();
@@ -48,6 +58,12 @@ namespace SDX.MF
             StopAllExamples();
             base.OnClosing(e);
             MediaManager.Shutdown();
+
+            cancellationTokenSource?.Dispose();
+            loopTask?.Dispose();
+
+            serialPort?.Dispose();
+            modbusMaster?.Dispose();
         }
 
         /// <summary>数字键 1/2/3 切换示例：1=摄像头(SourceReader) 2=MediaEngine播放 3=桌面捕获</summary>
@@ -115,8 +131,49 @@ namespace SDX.MF
             }
 
             Trace.WriteLine($"--");
+
+            serialPort = new SerialPort("COM63", 38400);
+            serialPort.Open();
+            var mf = new ModbusFactory();
+            modbusMaster = mf.CreateRtuMaster(serialPort);
+            cancellationTokenSource = new CancellationTokenSource();
+            loopTask = Task.Run(()=> ModbusLoopSync(cancellationTokenSource.Token), cancellationTokenSource.Token);
         }
 
+        private void ModbusLoopSync(CancellationToken token)
+        {
+            var count = 0;
+            var stopwatch = Stopwatch.StartNew();
+
+            bool[] lastValues = { };
+
+            while (!token.IsCancellationRequested)
+            {
+                if (stopwatch.ElapsedMilliseconds >= 1000)
+                {
+                    Trace.WriteLine($"Sample Count:{count}");
+
+                    count = 0;
+                    stopwatch.Restart();
+                }
+                try
+                {
+                    var values = modbusMaster.ReadInputs(0x01, 0x00, 2);
+                    count++;
+                    if (!lastValues.SequenceEqual(values))
+                    {
+                        Trace.WriteLine($"New Values: {string.Join(",", values)}");
+                        lastValues = values;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Trace.WriteLine($"ReadInputs Exception:{ex.Message}");
+                    Thread.Sleep(10);
+                }
+                if (count % 2 == 0) Thread.Sleep(1);
+            }
+        }
 
         internal static int GetAdapterCount()
         {

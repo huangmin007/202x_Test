@@ -1,5 +1,4 @@
 ﻿using System;
-using SharpDX.DXGI;
 
 namespace SpaceCG.Rendering.Core
 {
