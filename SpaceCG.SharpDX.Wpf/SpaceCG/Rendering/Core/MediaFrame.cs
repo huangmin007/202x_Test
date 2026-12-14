@@ -6,7 +6,7 @@ namespace SpaceCG.Rendering.Core
     /// 统一帧视图，供渲染器读取一帧数据。
     /// </summary>
     /// <remarks>按 Format 决定从 Data/Linesize 还是 Resource 读取；仅借用源资源，不负责释放。</remarks>
-    public sealed class FrameView : IDisposable
+    public sealed class MediaFrame : IDisposable
     {       
         /// <summary>帧宽，单位为像素。</summary>
         public int Width { get; }
@@ -32,22 +32,27 @@ namespace SpaceCG.Rendering.Core
         /// <summary>帧序号。</summary>
         public long Sequence { get; }
 
+        /// <summary> Batch Number </summary>
+        public int BatchNum { get; set; }
+
         /// <summary>保留字段。</summary>
         /// <remarks>
         /// <para>可用于 D3D11 Texture2D Array 的子资源索引。</para>
         /// </remarks>
         public long Reserved { get; set; }
 
-        /// <summary>是否已释放。</summary>
-        public bool IsDisposed { get; private set; }
+        /// <summary>租约归还时传回解码层的原始对象（由解码层定义含义）。</summary>
+        public object Tag { get; set; }
 
-        /// <summary>释放回调所需的原始对象。</summary>
-        public object RawFrame { get; set; }
+        /// <summary>是否已释放。</summary>
+        public bool IsDisposed => _disposed;
 
         /// <summary>释放帧租约时调用；未设置时无需释放。</summary>
         public Action<object> Release { get; set; }
 
-        private FrameView(int width, int height, PixelFormat format, IntPtr[] data, int[] linesize, object resource, int subresourceIndex, double pts, long sequence)
+        private bool _disposed;
+
+        private MediaFrame(int width, int height, PixelFormat format, IntPtr[] data, int[] linesize, object resource, int subresourceIndex, double pts, long sequence)
         {
             Width = width;
             Height = height;
@@ -74,8 +79,11 @@ namespace SpaceCG.Rendering.Core
         /// <summary>释放帧租约：调用 Release 并标记已释放，不释放 Resource 本身。</summary>
         public void Dispose()
         {
-            IsDisposed = true;
-            if (Release != null) Release(RawFrame);
+            if (_disposed) return;
+            _disposed = true;
+
+            Release?.Invoke(Tag);
+            Release = null;
         }
 
         /// <summary>创建 CPU 帧视图。</summary>
@@ -87,7 +95,7 @@ namespace SpaceCG.Rendering.Core
         /// <param name="pts">显示时间戳，单位为秒。</param>
         /// <param name="sequence">帧序号。</param>
         /// <returns>CPU 帧视图。</returns>
-        public static FrameView CreateCPUFrame(int width, int height, PixelFormat format, IntPtr[] data, int[] linesize, double pts = 0, long sequence = 0)
+        public static MediaFrame CreateCPUFrame(int width, int height, PixelFormat format, IntPtr[] data, int[] linesize, double pts = 0, long sequence = 0)
         {
             if (width <= 0) throw new ArgumentOutOfRangeException(nameof(width));
             if (height <= 0) throw new ArgumentOutOfRangeException(nameof(height));
@@ -102,7 +110,7 @@ namespace SpaceCG.Rendering.Core
                 if (linesize[i] == 0) throw new ArgumentException("行步幅不能为 0。", nameof(linesize));
             }
 
-            return new FrameView(width, height, format, (IntPtr[])data.Clone(), (int[])linesize.Clone(), null, 0, pts, sequence);
+            return new MediaFrame(width, height, format, (IntPtr[])data.Clone(), (int[])linesize.Clone(), null, 0, pts, sequence);
         }
 
         /// <summary>创建 GPU(D3D9Surface / D3D11Texture2D / D3D12Resource /) 资源帧视图。</summary>
@@ -114,14 +122,14 @@ namespace SpaceCG.Rendering.Core
         /// <param name="pts">显示时间戳，单位为秒。</param>
         /// <param name="sequence">帧序号。</param>
         /// <returns>资源帧视图。</returns>
-        public static FrameView CreateGPUFrame(int width, int height, PixelFormat format, object resource, int subresourceIndex = 0, double pts = 0, long sequence = 0)
+        public static MediaFrame CreateGPUFrame(int width, int height, PixelFormat format, object resource, int subresourceIndex = 0, double pts = 0, long sequence = 0)
         {
             if (width <= 0) throw new ArgumentOutOfRangeException(nameof(width));
             if (height <= 0) throw new ArgumentOutOfRangeException(nameof(height));
             if (resource == null) throw new ArgumentNullException(nameof(resource));
             if (subresourceIndex < 0) throw new ArgumentOutOfRangeException(nameof(subresourceIndex));
 
-            return new FrameView(width, height, format, Array.Empty<IntPtr>(), Array.Empty<int>(), resource, subresourceIndex, pts, sequence);
+            return new MediaFrame(width, height, format, Array.Empty<IntPtr>(), Array.Empty<int>(), resource, subresourceIndex, pts, sequence);
         }
 
     }

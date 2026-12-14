@@ -137,13 +137,13 @@ namespace SpaceCG.Rendering.D3D11
         /// <inheritdoc /> 
         public override void Dispose()
         {
-            base.Dispose();
-
             try { videoProcessorOutputView?.Dispose(); } finally { videoProcessorOutputView = null; }
             try { videoProcessorEnumerator?.Dispose(); } finally { videoProcessorEnumerator = null; }
             try { videoProcessor?.Dispose(); } finally { videoProcessor = null; }
             try { D3D11VideoContext?.Dispose(); } finally { D3D11VideoContext = null; }
             try { D3D11VideoDevice?.Dispose(); } finally { D3D11VideoDevice = null; }
+
+            base.Dispose();
         }
     }
 }

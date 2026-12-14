@@ -27,7 +27,7 @@ namespace SpaceCG.Rendering.Media
         /// <summary>保留字段；当前渲染器选择不受该属性影响。</summary>
         public bool UseD3D11Renderer { get; set; } = false;
 
-        private readonly ConcurrentQueue<FrameView> Frames;
+        private readonly ConcurrentQueue<MediaFrame> Frames;
         private Core.PixelFormat pixelFormat = Core.PixelFormat.NONE;
 
         private Task renderTask;
@@ -41,7 +41,7 @@ namespace SpaceCG.Rendering.Media
             d3dImage = new D3DImage();
             d3dImage.IsFrontBufferAvailableChanged += D3DImage_IsFrontBufferAvailableChanged;
 
-            Frames = new ConcurrentQueue<FrameView>();
+            Frames = new ConcurrentQueue<MediaFrame>();
             cancellationTokenSource = new CancellationTokenSource();
             renderTask = Task.Factory.StartNew(() => RenderVideoFrameThread(cancellationTokenSource.Token), TaskCreationOptions.LongRunning);
         }
@@ -59,36 +59,35 @@ namespace SpaceCG.Rendering.Media
         private void SetBackBuffer(IntPtr backBuffer)
         {
             if (backBuffer == null) backBuffer = IntPtr.Zero;
-
-            if (System.Windows.Application.Current != null)
-            {
-                System.Windows.Application.Current.Dispatcher.Invoke(() =>
-                {
-                    try
-                    {
-                        d3dImage.Lock();
-                        d3dImage.SetBackBuffer(D3DResourceType.IDirect3DSurface9, backBuffer);
-                        d3dImage.Unlock();
-                    }
-                    catch (Exception ex)
-                    {
-                        Trace.TraceError($"D3DImage_SetBackBuffer Exception: {ex.Message}");
-                    }
-                });
-            }
-            else
+            
+            Action setBackBuffer = () =>
             {
                 try
                 {
                     d3dImage.Lock();
-                    d3dImage.SetBackBuffer(D3DResourceType.IDirect3DSurface9, backBuffer);
-                    d3dImage.Unlock();
+                    try
+                    {
+                        d3dImage.SetBackBuffer(D3DResourceType.IDirect3DSurface9, backBuffer);
+                    }
+                    catch (Exception ex)
+                    {
+                        Trace.TraceError($"SetBackBuffer(0x{backBuffer.ToInt64():X}) 失败: {ex.GetType().Name}: {ex.Message}");
+                    }
+                    finally
+                    {
+                        d3dImage.Unlock();
+                    }
                 }
                 catch (Exception ex)
                 {
-                    Trace.TraceError($"D3DImage_SetBackBuffer Exception: {ex.Message}");
+                    Trace.TraceError($"SetBackBuffer(0x{backBuffer.ToInt64():X}) 失败: {ex.GetType().Name}: {ex.Message}");
                 }
-            }
+            };
+
+            if (Application.Current != null && !Application.Current.Dispatcher.CheckAccess())
+                Application.Current.Dispatcher.Invoke(setBackBuffer);
+            else
+                setBackBuffer();
         }
         /// <inheritdoc /> 
         public void UpdateDisplay()
@@ -96,9 +95,10 @@ namespace SpaceCG.Rendering.Media
             if (d3dImage == null || !d3dImage.IsFrontBufferAvailable) return;
             if (pixelRenderer == null || pixelRenderer.BackBuffer == IntPtr.Zero) return;
             if (dirtyRect.Width <= 1 || dirtyRect.Height <= 1 || pixelRenderer.Format == Core.PixelFormat.NONE) return;
+            
+            d3dImage.Lock();
             var isException = false;
 
-            d3dImage.Lock();
             try
             {
                 d3dImage.AddDirtyRect(dirtyRect);
@@ -117,7 +117,7 @@ namespace SpaceCG.Rendering.Media
             if (isException)
             {
                 SetBackBuffer(pixelRenderer.BackBuffer);
-                UpdateDisplay();
+                //UpdateDisplay();
             }
         }
 
@@ -125,7 +125,7 @@ namespace SpaceCG.Rendering.Media
         public void RenderColor(Color color) => pixelRenderer?.RenderColor(color);
 
         /// <inheritdoc /> 
-        public void RenderFrame(FrameView frame) => Frames.Enqueue(frame);
+        public void RenderFrame(MediaFrame frame) => Frames.Enqueue(frame);
 
         /// <summary>消费帧队列并按格式切换渲染器。</summary>
         private void RenderVideoFrameThread(CancellationToken cancellationToken)
@@ -142,6 +142,10 @@ namespace SpaceCG.Rendering.Media
 
                 if (pixelRenderer == null || frame.Width != dirtyRect.Width || frame.Height != dirtyRect.Height || frame.Format != pixelFormat)
                 {
+                    pixelRenderer?.Dispose();
+                    pixelRenderer = null;
+                    Trace.WriteLine($"pixelRenderer Dispose");
+
                     switch (frame.Format)
                     {
                         case Core.PixelFormat.DXVA2_VLD:
@@ -173,10 +177,10 @@ namespace SpaceCG.Rendering.Media
                 try
                 {
                     if (pixelRenderer != null)
+                    {
                         pixelRenderer.RenderFrame(frame);
-
-                    SetBackBuffer(pixelRenderer.BackBuffer);
-
+                        if (frame.Sequence == 0) SetBackBuffer(pixelRenderer.BackBuffer);
+                    }
                 }
                 catch (Exception ex)
                 {
@@ -193,10 +197,10 @@ namespace SpaceCG.Rendering.Media
         /// <inheritdoc /> 
         public void ClearRenderer()
         {
-            while(!Frames.IsEmpty)
+            while (!Frames.IsEmpty)
             {
-                if (Frames.TryDequeue(out var frame) && frame is IDisposable fd) 
-                    fd.Dispose();
+                if (Frames.TryDequeue(out var frame) && frame is IDisposable resource)
+                    resource.Dispose();
             }
 
             dirtyRect = Int32Rect.Empty;

@@ -18,7 +18,7 @@ namespace SpaceCG.Rendering.D3D9
         }
 
         /// <inheritdoc /> 
-        public override unsafe void RenderFrame(FrameView frame)
+        public override unsafe void RenderFrame(MediaFrame frame)
         {
             base.RenderFrame(frame);
 

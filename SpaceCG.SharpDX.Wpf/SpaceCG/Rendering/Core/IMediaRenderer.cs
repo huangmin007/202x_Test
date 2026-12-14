@@ -17,7 +17,7 @@ namespace SpaceCG.Rendering.Core
 
         /// <summary>提交一帧进行渲染。</summary>
         /// <param name="frame">待渲染帧。</param>
-        void RenderFrame(FrameView frame);
+        void RenderFrame(MediaFrame frame);
 
         /// <summary>提交显示更新。</summary>
         void UpdateDisplay();

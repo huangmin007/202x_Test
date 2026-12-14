@@ -21,7 +21,7 @@ namespace SpaceCG.Rendering.D3D11
         }
 
         /// <inheritdoc />
-        public override void RenderFrame(FrameView frame)
+        public override void RenderFrame(MediaFrame frame)
         {
             base.RenderFrame(frame);
             

@@ -11,6 +11,8 @@ namespace SpaceCG.Rendering.D3D9
     /// <summary>自行创建 D3D9 设备，并持有供 D3DImage 使用的 A8R8G8B8 RenderTarget。</summary>
     public abstract class D3D9RendererBase : IPixelRenderer, IDisposable
     {
+        private static readonly Direct3DEx _direct3DEx = new Direct3DEx();
+
         private volatile bool _disposed;
 
         /// <summary>是否已释放。</summary>
@@ -25,6 +27,12 @@ namespace SpaceCG.Rendering.D3D9
         /// <summary>当前帧像素格式。</summary>
         public PixelFormat Format { get; }
 
+        /// <summary> 设备的适配器索引 </summary> 
+        public int AdapterIndex { get; private set; } = -1;
+
+        /// <summary> 自创建的 D3D9 设备 </summary> 
+        protected DeviceEx D3D9Device { get; private set; }
+
         /// <summary>D3D9 A8R8G8B8 RenderTarget 纹理。</summary>
         protected Texture D3D9RenderTargetTexture { get; private set; }
 
@@ -33,15 +41,7 @@ namespace SpaceCG.Rendering.D3D9
 
         /// <summary>D3DImage 后台缓冲指针；RT 重建或释放后失效，不得缓存。</summary>
         public IntPtr BackBuffer => D3D9RenderTargetSurface != null && !D3D9RenderTargetSurface.IsDisposed ? D3D9RenderTargetSurface.NativePointer : IntPtr.Zero;
-
-        private readonly Direct3DEx _direct3DEx;
-
-        /// <summary> 自创建的 D3D9 设备 </summary> 
-        protected DeviceEx D3D9Device { get; private set; }
-
-        /// <summary> 设备的适配器索引 </summary> 
-        public int AdapterIndex { get; private set; } = -1;
-
+        
         /// <summary>创建 D3D9 渲染器基类。</summary>
         protected D3D9RendererBase(int width, int height, PixelFormat format)
         {
@@ -51,8 +51,6 @@ namespace SpaceCG.Rendering.D3D9
             Width = width;
             Height = height;
             Format = format;
-
-            _direct3DEx = new Direct3DEx();
         }
 
         #region Create D3D9 Device & Render Texture        
@@ -161,6 +159,8 @@ namespace SpaceCG.Rendering.D3D9
         }
         #endregion
 
+        
+
         /// <summary>用 WPF <see cref="Color"/> 填充当前 RenderTarget。</summary>
         public void RenderColor(Color color)
         {
@@ -173,7 +173,7 @@ namespace SpaceCG.Rendering.D3D9
         }
 
         /// <summary>渲染一帧到当前 RenderTarget。</summary>
-        public virtual void RenderFrame(FrameView frame)
+        public virtual void RenderFrame(MediaFrame frame)
         {
             if (frame == null) throw new ArgumentNullException(nameof(frame));
             if (frame.Width != Width || frame.Height != Height || frame.Format != Format)
@@ -193,7 +193,6 @@ namespace SpaceCG.Rendering.D3D9
             try { D3D9RenderTargetSurface?.Dispose(); } finally { D3D9RenderTargetSurface = null; }
 
             try { D3D9Device?.Dispose(); } finally { D3D9Device = null; }
-            try { _direct3DEx?.Dispose(); } finally {  }
         }
 
 

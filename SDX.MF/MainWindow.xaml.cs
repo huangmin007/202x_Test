@@ -41,6 +41,7 @@ namespace SDX.MF
         private Example06 _example06;
         private Example07 _example07;
         private Example08 _example08;
+        private Example09 _example09;
 
         private SerialPort serialPort;
         private IModbusMaster modbusMaster;
@@ -102,6 +103,11 @@ namespace SDX.MF
                     StopAllExamples();
                     StartExample08();
                     break;
+
+                case Key.D9:
+                    StopAllExamples();
+                    StartExample09();
+                    break;
             }
         }
 
@@ -130,6 +136,9 @@ namespace SDX.MF
                 //return direct3D.GetAdapterLuid(adapterIndex);
             }
 
+            StartExample09();
+
+#if false
             Trace.WriteLine($"--");
 
             serialPort = new SerialPort("COM63", 38400);
@@ -138,6 +147,7 @@ namespace SDX.MF
             modbusMaster = mf.CreateRtuMaster(serialPort);
             cancellationTokenSource = new CancellationTokenSource();
             loopTask = Task.Run(()=> ModbusLoopSync(cancellationTokenSource.Token), cancellationTokenSource.Token);
+#endif
         }
 
         private void ModbusLoopSync(CancellationToken token)
@@ -213,6 +223,9 @@ namespace SDX.MF
             try { _example08?.Close(); } catch (Exception ex) { Trace.TraceError(ex.Message); }
             _example08 = null;
 
+            try { _example09?.Dispose(); } catch (Exception ex) { Trace.TraceError(ex.Message); }
+            _example09 = null;
+
             Image_View.Source = null;
         }
 
@@ -259,6 +272,14 @@ namespace SDX.MF
             _example08 = new Example08(Image_View);
             _example08.Open(new Uri(TestVideoUrl));
             Trace.WriteLine("Started Example08: Native SourceReader + Hap decode");
+        }
+
+        /// <summary>Example09：中立渲染层自测（纯色 + CPU BGRA 帧上屏）</summary>
+        private void StartExample09()
+        {
+            _example09 = new Example09(Image_View);
+            _example09.Start();
+            Trace.WriteLine("Started Example09: Neutral rendering layer self-test");
         }
 
 

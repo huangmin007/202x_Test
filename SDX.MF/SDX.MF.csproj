@@ -88,6 +88,7 @@
     <Compile Include="Example06.cs" />
     <Compile Include="Example07.cs" />
     <Compile Include="Example08.cs" />
+    <Compile Include="Example09.cs" />
     <Compile Include="RendererSelfTest.cs" />
     <Compile Include="SpaceCG\Renderer\D3D9\HapDxt9Renderer.cs" />
     <Compile Include="SpaceCG\MediaFoundation\HapDecoder.cs" />
@@ -147,9 +148,13 @@
     <None Include="App.config" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="..\SpaceCG.Rendering.SharpDX.Wpf\SpaceCG.Rendering.SharpDX.Wpf.csproj">
+    <ProjectReference Include="..\SpaceCG.SharpDX.Wpf\SpaceCG.SharpDX.Wpf.csproj">
       <Project>{592dbaa3-4fa6-4beb-bf76-2a6b6c5c6f83}</Project>
-      <Name>SpaceCG.Rendering.SharpDX.Wpf</Name>
+      <Name>SpaceCG.SharpDX.Wpf</Name>
+    </ProjectReference>
+    <ProjectReference Include="..\Space.MediaFoundation.Wpf\Space.MediaFoundation.Wpf.csproj">
+      <Project>{1A5AFC7A-D82E-4D0C-9918-55A80DCE34B7}</Project>
+      <Name>Space.MediaFoundation.Wpf</Name>
     </ProjectReference>
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
