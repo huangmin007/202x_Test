@@ -9,12 +9,15 @@ namespace SpaceCG.Rendering.D3D9
     public sealed class D3D9SurfaceRenderer : D3D9RendererBase
     {
         /// <summary>
-        /// 构造函数
+        /// [GPU-GPU] D3D9 <see cref="PixelFormat.DXVA2_VLD"/> 像素格式的渲染器
         /// </summary>
         /// <param name="width"></param>
         /// <param name="height"></param>
-        public D3D9SurfaceRenderer(int width, int height) : base(width, height, PixelFormat.DXVA2_VLD)
+        /// <param name="device">D3D9 Device</param>
+        public D3D9SurfaceRenderer(int width, int height, Device device) : base(width, height, PixelFormat.DXVA2_VLD)
         {
+            var sharedHandle = IntPtr.Zero;
+            CreateD3D9RenderTargetTexture(device, ref sharedHandle);
         }
 
         /// <inheritdoc /> 
@@ -27,11 +30,6 @@ namespace SpaceCG.Rendering.D3D9
             {
                 Trace.TraceWarning($"D3D9SurfaceRenderer: 帧资源不是有效的 Direct3D9.Surface（Resource={frame.Resource}）");
                 return;
-            }
-
-            if (D3D9RenderTargetSurface == null)
-            {
-                CreateD3D9RenderTexture(d3d9Surface.Device);
             }
 
             d3d9Surface.Device.StretchRectangle(d3d9Surface, D3D9RenderTargetSurface, TextureFilter.Linear);

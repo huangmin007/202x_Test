@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Diagnostics;
-using SharpDX;
 using SharpDX.Direct3D9;
 using SharpDX.Mathematics.Interop;
 using SpaceCG.Rendering.Core;
@@ -8,191 +7,111 @@ using Color = System.Windows.Media.Color;
 
 namespace SpaceCG.Rendering.D3D9
 {
-    /// <summary>自行创建 D3D9 设备，并持有供 D3DImage 使用的 A8R8G8B8 RenderTarget。</summary>
+    /// <summary>基于外部 D3D9 设备创建并持有供 D3DImage 使用的 A8R8G8B8 RenderTarget。</summary>
     public abstract class D3D9RendererBase : IPixelRenderer, IDisposable
     {
-        private static readonly Direct3DEx _direct3DEx = new Direct3DEx();
-
         private volatile bool _disposed;
 
         /// <summary>是否已释放。</summary>
         public bool IsDisposed => _disposed;
 
-        /// <summary>当前 RenderTarget 宽度，单位为像素。</summary>
+        /// <summary>渲染目标宽度，单位为像素。</summary>
         public int Width { get; }
 
-        /// <summary>当前 RenderTarget 高度，单位为像素。</summary>
+        /// <summary>渲染目标高度，单位为像素。</summary>
         public int Height { get; }
 
-        /// <summary>当前帧像素格式。</summary>
+        /// <summary>渲染目标的像素格式；<see cref="RenderFrame"/> 按此校验输入帧。</summary>
         public PixelFormat Format { get; }
 
-        /// <summary> 设备的适配器索引 </summary> 
-        public int AdapterIndex { get; private set; } = -1;
+        private Texture _d3d9Texture;
+        private Surface _d3d9Surface;
 
-        /// <summary> 自创建的 D3D9 设备 </summary> 
-        protected DeviceEx D3D9Device { get; private set; }
+        /// <summary>D3D9 A8R8G8B8 RenderTarget Surface（Level 0），D3DImage 的后台缓冲来源；创建前为 null。</summary>
+        protected Surface D3D9RenderTargetSurface => _d3d9Surface;
 
-        /// <summary>D3D9 A8R8G8B8 RenderTarget 纹理。</summary>
-        protected Texture D3D9RenderTargetTexture { get; private set; }
+        /// <summary>D3DImage 后台缓冲指针；RT 未创建或已释放时返回 <see cref="IntPtr.Zero"/>，不得缓存。</summary>
+        public IntPtr BackBuffer => _d3d9Surface != null && !_d3d9Surface.IsDisposed ? _d3d9Surface.NativePointer : IntPtr.Zero;
 
-        /// <summary>D3D9 RenderTarget Surface（Level 0），也是 D3DImage 的后台缓冲区来源。</summary>
-        protected Surface D3D9RenderTargetSurface { get; private set; }
-
-        /// <summary>D3DImage 后台缓冲指针；RT 重建或释放后失效，不得缓存。</summary>
-        public IntPtr BackBuffer => D3D9RenderTargetSurface != null && !D3D9RenderTargetSurface.IsDisposed ? D3D9RenderTargetSurface.NativePointer : IntPtr.Zero;
-        
-        /// <summary>创建 D3D9 渲染器基类。</summary>
-        protected D3D9RendererBase(int width, int height, PixelFormat format)
+        /// <summary>创建渲染器；设备与 RenderTarget 由子类后续创建。</summary>
+        /// <param name="width">渲染目标宽度，单位为像素。</param>
+        /// <param name="height">渲染目标高度，单位为像素。</param>
+        /// <param name="pixelFormat">渲染目标像素格式。</param>
+        protected D3D9RendererBase(int width, int height, PixelFormat pixelFormat)
         {
             if (width <= 0) throw new ArgumentOutOfRangeException(nameof(width));
             if (height <= 0) throw new ArgumentOutOfRangeException(nameof(height));
 
             Width = width;
             Height = height;
-            Format = format;
+            Format = pixelFormat;
         }
 
-        #region Create D3D9 Device & Render Texture        
-        /// <summary>创建 D3D9 设备。</summary>
-        protected void CreateD3D9Device(int adapterIndex)
+        /// <summary>创建 RenderTarget 纹理及其 Level 0 Surface。</summary>
+        /// <param name="device">用于创建纹理的 D3D9 设备。</param>
+        /// <param name="sharedHandle">共享句柄；为零时创建独立纹理，非零时按该句柄创建共享纹理。</param>
+        protected void CreateD3D9RenderTargetTexture(Device device, ref IntPtr sharedHandle)
         {
-            if (D3D9Device != null)
+            if (device == null || device.IsDisposed) throw new ArgumentNullException(nameof(device));
+
+            if (_d3d9Texture != null && !_d3d9Texture.IsDisposed)
             {
-                Trace.TraceWarning($"请勿重复创建 D3D9 Device。");
+                Trace.TraceWarning($"请勿重复创建 D3D9 RenderTarget Texture.");
                 return;
             }
 
-            if (adapterIndex < 0 || adapterIndex >= _direct3DEx.AdapterCount)
-                throw new ArgumentOutOfRangeException(nameof(adapterIndex));
+            try { _d3d9Texture?.Dispose(); } finally { _d3d9Texture = null; }
+            try { _d3d9Surface?.Dispose(); } finally { _d3d9Surface = null; }
 
-            var displayMode = _direct3DEx.GetAdapterDisplayMode(adapterIndex);
+            if (sharedHandle == null || sharedHandle == IntPtr.Zero)
+                _d3d9Texture = new Texture(device, Width, Height, 1, Usage.RenderTarget, SharpDX.Direct3D9.Format.A8R8G8B8, Pool.Default);
+            else
+                _d3d9Texture = new Texture(device, Width, Height, 1, Usage.RenderTarget, SharpDX.Direct3D9.Format.A8R8G8B8, Pool.Default, ref sharedHandle);
 
-            var parameters = new PresentParameters
-            {
-                Windowed = true,
-                DeviceWindowHandle = NativeMethods.GetDesktopWindow(),
-                SwapEffect = SwapEffect.Discard,
-                PresentFlags = PresentFlags.Video,
-                PresentationInterval = PresentInterval.Immediate,
-                EnableAutoDepthStencil = false,
-                BackBufferCount = 1,
-                BackBufferWidth = displayMode.Width,
-                BackBufferHeight = displayMode.Height,
-                BackBufferFormat = displayMode.Format,
-            };
-            var flags = CreateFlags.Multithreaded | CreateFlags.FpuPreserve;
-            try
-            {
-                D3D9Device = new DeviceEx(_direct3DEx, adapterIndex, DeviceType.Hardware, IntPtr.Zero, flags | CreateFlags.HardwareVertexProcessing, parameters);
-            }
-            catch (SharpDXException ex)
-            {
-                Trace.TraceWarning($"D3D9 Device hardware vertex processing unavailable: {ex.Message}");
-                D3D9Device = new DeviceEx(_direct3DEx, adapterIndex, DeviceType.Hardware, IntPtr.Zero, flags | CreateFlags.SoftwareVertexProcessing, parameters);
-            }
-
-            Result result = D3D9Device.TestCooperativeLevel();
-            if (result.Failure)
-                throw new InvalidOperationException($"D3D9 设备协作级别异常：{result}");
-
-            AdapterIndex = adapterIndex;
+            _d3d9Surface = _d3d9Texture.GetSurfaceLevel(0);
         }
-
-        /// <summary>在自有设备上创建 RenderTarget。</summary>
-        protected void CreateD3D9RenderTexture()
-        {
-            var adapterIndex = D3D9Extensions.SelectAdapterIndex();
-
-            CreateD3D9Device(adapterIndex);
-            CreateD3D9RenderTexture(D3D9Device);
-        }
-        
-        /// <summary>在指定设备上创建 RenderTarget。</summary>
-        protected void CreateD3D9RenderTexture(Device device)
-        {
-            if (_disposed) throw new ObjectDisposedException(GetType().Name);
-            if (device == null || device.IsDisposed) throw new ArgumentNullException(nameof(device));
-
-            try { D3D9RenderTargetTexture?.Dispose(); } finally { D3D9RenderTargetTexture = null; }
-            try { D3D9RenderTargetSurface?.Dispose(); } finally { D3D9RenderTargetSurface = null; }
-
-            D3D9RenderTargetTexture = new Texture(device, Width, Height, 1, Usage.RenderTarget, SharpDX.Direct3D9.Format.A8R8G8B8, Pool.Default);
-            D3D9RenderTargetSurface = D3D9RenderTargetTexture.GetSurfaceLevel(0);
-        }
-
-        /// <summary>按适配器 LUID 找到适配器，在自有设备上用共享句柄创建 RenderTarget。</summary>
-        protected void CreateD3D9RenderTexture(long adapterLuid, ref IntPtr sharedHandle)
-        {
-            if (_disposed) throw new ObjectDisposedException(GetType().Name);
-
-            var adapterIndex = -1;
-            var adapterCount = _direct3DEx.AdapterCount;
-            for (var i = 0; i < adapterCount; i++)
-            {
-                if (_direct3DEx.GetAdapterLuid(i) == adapterLuid)
-                {
-                    adapterIndex = i;
-                    break;
-                }
-            }
-
-            if (adapterIndex < 0) throw new ArgumentOutOfRangeException(nameof(adapterIndex));
-            if (sharedHandle == null || sharedHandle == IntPtr.Zero) throw new ArgumentNullException(nameof(sharedHandle));
-
-            CreateD3D9Device(adapterIndex);
-            CreateD3D9RenderTexture(D3D9Device, ref sharedHandle);
-        }
-
-        /// <summary>创建 RenderTarget 内部实现；sharedHandle 为零时创建独立纹理。</summary>
-        private void CreateD3D9RenderTexture(Device device, ref IntPtr sharedHandle)
-        {
-            if (_disposed) throw new ObjectDisposedException(GetType().Name);
-            if (device == null || device.IsDisposed) throw new ArgumentNullException(nameof(device));
-            if (sharedHandle == null || sharedHandle == IntPtr.Zero) throw new ArgumentNullException(nameof(sharedHandle));
-
-            try { D3D9RenderTargetTexture?.Dispose(); } finally { D3D9RenderTargetTexture = null; }
-            try { D3D9RenderTargetSurface?.Dispose(); } finally { D3D9RenderTargetSurface = null; }
-
-            D3D9RenderTargetTexture = new Texture(device, Width, Height, 1, Usage.RenderTarget, SharpDX.Direct3D9.Format.A8R8G8B8, Pool.Default, ref sharedHandle);
-            D3D9RenderTargetSurface = D3D9RenderTargetTexture.GetSurfaceLevel(0);
-        }
-        #endregion
-
-        
-
-        /// <summary>用 WPF <see cref="Color"/> 填充当前 RenderTarget。</summary>
+       
+        /// <summary>用 WPF 测试 <see cref="Color"/> 填充当前 RenderTarget。</summary>
         public void RenderColor(Color color)
         {
             if (_disposed) throw new ObjectDisposedException(GetType().Name);
 
-            Surface surface = D3D9RenderTargetSurface;
-            if (surface == null || surface.IsDisposed) return;
+            if (_d3d9Surface == null || _d3d9Surface.IsDisposed)
+            {
+                throw new ObjectDisposedException(nameof(_d3d9Surface));
+            }
 
+            Surface surface = _d3d9Surface;
             surface.Device.ColorFill(surface, new RawColorBGRA(color.B, color.G, color.R, color.A));
         }
 
-        /// <summary>渲染一帧到当前 RenderTarget。</summary>
+        /// <summary>校验帧尺寸与格式，并确认 RenderTarget 可用；实际绘制由子类重写实现。</summary>
+        /// <param name="frame">待渲染帧。</param>
         public virtual void RenderFrame(MediaFrame frame)
         {
             if (frame == null) throw new ArgumentNullException(nameof(frame));
+
             if (frame.Width != Width || frame.Height != Height || frame.Format != Format)
             {
                 Trace.TraceWarning($"D3D9Renderer RenderFrame {frame.Width}x{frame.Height} {frame.Format}");
                 throw new InvalidOperationException("Frame size or format not match.");
             }
+
+            if (_d3d9Surface == null || _d3d9Surface.IsDisposed)
+            {
+                throw new ObjectDisposedException(nameof(_d3d9Surface));
+            }
         }
 
-        /// <inheritdoc /> 
+        /// <inheritdoc />
+        /// <remarks>仅释放本类创建的 RenderTarget 资源，不释放外部传入的 D3D9 设备。</remarks>
         public virtual void Dispose()
         {
             if (_disposed) return;
             _disposed = true;
 
-            try { D3D9RenderTargetTexture?.Dispose(); } finally { D3D9RenderTargetTexture = null; }
-            try { D3D9RenderTargetSurface?.Dispose(); } finally { D3D9RenderTargetSurface = null; }
-
-            try { D3D9Device?.Dispose(); } finally { D3D9Device = null; }
+            try { _d3d9Texture?.Dispose(); } finally { _d3d9Texture = null; }
+            try { _d3d9Surface?.Dispose(); } finally { _d3d9Surface = null; }
         }
 
 

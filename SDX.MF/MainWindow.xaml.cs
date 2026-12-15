@@ -42,6 +42,8 @@ namespace SDX.MF
         private Example07 _example07;
         private Example08 _example08;
         private Example09 _example09;
+        private Example10 _example10;
+        private Example11 _example11;
 
         private SerialPort serialPort;
         private IModbusMaster modbusMaster;
@@ -108,6 +110,16 @@ namespace SDX.MF
                     StopAllExamples();
                     StartExample09();
                     break;
+
+                case Key.D5:
+                    StopAllExamples();
+                    StartExample10();
+                    break;
+
+                case Key.D4:
+                    StopAllExamples();
+                    StartExample11();
+                    break;
             }
         }
 
@@ -136,8 +148,10 @@ namespace SDX.MF
                 //return direct3D.GetAdapterLuid(adapterIndex);
             }
 
-            StartExample09();
-
+            //StartExample06();
+            //StartExample09();
+            //StartExample10();
+            StartExample11();
 #if false
             Trace.WriteLine($"--");
 
@@ -185,21 +199,6 @@ namespace SDX.MF
             }
         }
 
-        internal static int GetAdapterCount()
-        {
-            using (var direct3D = new Direct3D())
-                return direct3D.AdapterCount;
-        }
-
-        internal static long GetAdapterLuid(int adapterIndex)
-        {
-            if (adapterIndex < 0 || adapterIndex >= GetAdapterCount())
-                throw new ArgumentOutOfRangeException(nameof(adapterIndex));
-
-            using (var direct3D = new Direct3DEx())
-                return direct3D.GetAdapterLuid(adapterIndex);
-        }
-
         private void StopAllExamples()
         {
             try { _example01?.Close(); } catch (Exception ex) { Trace.TraceError(ex.Message); }
@@ -225,6 +224,12 @@ namespace SDX.MF
 
             try { _example09?.Dispose(); } catch (Exception ex) { Trace.TraceError(ex.Message); }
             _example09 = null;
+
+            try { _example10?.Dispose(); } catch (Exception ex) { Trace.TraceError(ex.Message); }
+            _example10 = null;
+
+            try { _example11?.Dispose(); } catch (Exception ex) { Trace.TraceError(ex.Message); }
+            _example11 = null;
 
             Image_View.Source = null;
         }
@@ -280,6 +285,24 @@ namespace SDX.MF
             _example09 = new Example09(Image_View);
             _example09.Start();
             Trace.WriteLine("Started Example09: Neutral rendering layer self-test");
+        }
+
+        /// <summary>Example10：MF DXVA2 硬解 → SpaceCG.SharpDX.Wpf 的 D3DImageRenderer 渲染</summary>
+        private void StartExample10()
+        {
+            _example10 = new Example10(Image_View);
+            _example10.Open(@"D:\Videos\TestVideo\HD.Club-4K.mp4");
+            Trace.WriteLine("Started Example10: MF DXVA2 + SharpDX.Wpf renderer");
+        }
+
+        /// <summary>Example11：MF D3D11VA 硬解 → SpaceCG.SharpDX.Wpf 的 D3DImageRenderer 渲染 D3D11 纹理</summary>
+        private void StartExample11()
+        {
+            _example11 = new Example11(Image_View);
+            //_example11.Open(@"D:\Videos\TestVideo\bottom_H265.mp4");
+            _example11.Open(@"D:\Videos\TestVideo\Demo_4k.mp4");
+            //_example11.Open(@"D:\Videos\TestVideo\1080P_Test2.mp4");
+            Trace.WriteLine("Started Example11: MF D3D11VA + SharpDX.Wpf renderer");
         }
 
 

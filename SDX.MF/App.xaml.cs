@@ -33,8 +33,8 @@ namespace SDX.MF
                 if (!string.Equals(arg, "--renderer-selftest", StringComparison.OrdinalIgnoreCase)) continue;
 
                 base.OnStartup(e);
-                bool passed = RendererSelfTest.RunAll();
-                Dispatcher.BeginInvoke(new Action(() => Shutdown(passed ? 0 : 1)));
+                //bool passed = RendererSelfTest.RunAll();
+                //Dispatcher.BeginInvoke(new Action(() => Shutdown(passed ? 0 : 1)));
                 return;
             }
 

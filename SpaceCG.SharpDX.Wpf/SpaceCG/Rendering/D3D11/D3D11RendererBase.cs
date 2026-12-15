@@ -1,10 +1,6 @@
 ﻿using System;
-using SharpDX;
 using System.Diagnostics;
-using SharpDX.Direct3D;
 using SharpDX.Direct3D11;
-using SharpDX.Direct3D9;
-using SharpDX.DXGI;
 using SpaceCG.Rendering.Core;
 using SpaceCG.Rendering.D3D9;
 
@@ -14,79 +10,16 @@ namespace SpaceCG.Rendering.D3D11
     /// <remarks>D3D11 侧创建 BGRA8 共享纹理，D3D9 侧按共享句柄创建 D3DImage 的 RenderTarget。</remarks>
     public abstract class D3D11RendererBase : D3D9RendererBase
     {
+        private SharpDX.Direct3D9.Device _d3d9Device;
+        private SharpDX.Direct3D11.Texture2D _d3d11Texture2D;
+
         /// <summary>D3D11 BGRA8 共享纹理，作为渲染输出目标。</summary>
-        protected Texture2D D3D11BGRASharedTexture { get; private set; }
-
-        /// <summary> 自创建的 D3D11 设备。</summary>
-        protected SharpDX.Direct3D11.Device D3D11Device { get; private set; }
-
-        /// <summary>当前设备所在适配器的 LUID。</summary>
-        public long AdapterLuid { get; private set; }
+        protected Texture2D D3D11BGRASharedTexture => _d3d11Texture2D;
 
         /// <summary>创建 D3D11 共享纹理渲染器基类。</summary>
         protected D3D11RendererBase(int width, int height, PixelFormat format) : base(width, height, format)
         {
             
-        }
-
-        /// <summary>按适配器 LUID 创建 D3D11 设备。</summary>
-        /// <param name="adapterLuid">适配器 LUID。</param>
-        protected void CreateD3D11Device(long adapterLuid)
-        {
-            if (D3D11Device != null)
-            {
-                Trace.TraceWarning($"请勿重复创建 D3D11 Device。");
-                return;
-            }
-            if (adapterLuid < 0) throw new ArgumentException(nameof(adapterLuid));
-
-            var flags = DeviceCreationFlags.BgraSupport | DeviceCreationFlags.VideoSupport;
-            FeatureLevel[][] levelGroups =
-            {
-                new[] { FeatureLevel.Level_11_1, FeatureLevel.Level_11_0 },
-                new[] { FeatureLevel.Level_10_1, FeatureLevel.Level_10_0 },
-                new[] { FeatureLevel.Level_9_3, FeatureLevel.Level_9_2, FeatureLevel.Level_9_1 },
-            };
-
-            SharpDX.Direct3D11.Device device = null;
-
-            using (var factory = new Factory4())
-            using (var adapter = factory.GetAdapterByLuid(adapterLuid))
-            {
-                foreach (var levels in levelGroups)
-                {
-                    try
-                    {
-                        device = new SharpDX.Direct3D11.Device(adapter, flags, levels);
-                        break;
-                    }
-                    catch (SharpDXException ex)
-                    {
-                        Trace.TraceWarning($"D3D11Shared feature level {levels[0]} unavailable: {ex.Message}");
-                    }
-                }
-
-                if (device == null)
-                    throw new InvalidOperationException("无法创建任何可用 feature level 的 D3D11 硬件设备。");
-
-                using (var multithread = device.QueryInterface<SharpDX.Direct3D11.Multithread>())
-                {
-                    multithread.SetMultithreadProtected(true);
-                }
-
-                D3D11Device = device;
-                AdapterLuid = adapterLuid;
-            }
-        }
-
-        /// <summary>按当前选择的适配器创建 D3D11 设备与共享纹理。</summary>
-        protected void CreateD3D11SharedTexture()
-        {
-            var adapterIndex = D3D9Extensions.SelectAdapterIndex();
-            var adapterLuid = D3D9Extensions.GetAdapterLuid(adapterIndex);
-
-            CreateD3D11Device(adapterLuid);
-            CreateD3D11SharedTexture(D3D11Device);
         }
 
         /// <summary>创建 BGRA8 共享纹理，并以其共享句柄创建 D3D9 RenderTarget。</summary>
@@ -95,7 +28,13 @@ namespace SpaceCG.Rendering.D3D11
             if (d3d11Device == null || d3d11Device.IsDisposed) 
                 throw new ArgumentNullException(nameof(d3d11Device));
 
-            try { D3D11BGRASharedTexture?.Dispose(); } finally { D3D11BGRASharedTexture = null; }
+            #region 创建 D3D11 共享纹理
+            if (_d3d11Texture2D != null && !_d3d11Texture2D.IsDisposed)
+            {
+                Trace.TraceWarning($"请勿重复创建 D3D11 Shared Texture2D.");
+                return;
+            }
+            try { _d3d11Texture2D?.Dispose(); } finally { _d3d11Texture2D = null; }
 
             var sharedDescription = new Texture2DDescription()
             {
@@ -109,21 +48,20 @@ namespace SpaceCG.Rendering.D3D11
                 BindFlags = BindFlags.ShaderResource | BindFlags.RenderTarget,
                 SampleDescription = new SharpDX.DXGI.SampleDescription(1, 0),
             };
+            _d3d11Texture2D = new Texture2D(d3d11Device, sharedDescription);
+            #endregion
 
-            D3D11BGRASharedTexture = new Texture2D(d3d11Device, sharedDescription);
+            #region 创建 D3D9 设备及RT纹理
+            var adapterIndex = DxResourceExtensions.GetAdapterIndex(d3d11Device);
+            _d3d9Device = DxResourceExtensions.CreateD3D9Device(adapterIndex);
 
-            using (var dxgiDevice = d3d11Device.QueryInterface<SharpDX.DXGI.Device>())
+            IntPtr sharedHandle = IntPtr.Zero;
+            using (var resource = _d3d11Texture2D.QueryInterface<SharpDX.DXGI.Resource>())
             {
-                using (var adapter = dxgiDevice.GetParent<Adapter>())
-                {
-                    AdapterLuid = adapter.Description.Luid;
-                }
+                sharedHandle = resource.SharedHandle;
             }
-
-            // 创建 D3D9 纹理，用于输出显示
-            IntPtr sharedHandle = D3D11BGRASharedTexture.GetSharedHandle();
-
-            CreateD3D9RenderTexture(AdapterLuid, ref sharedHandle);
+            CreateD3D9RenderTargetTexture(_d3d9Device, ref sharedHandle);
+            #endregion
         }
 
         /// <inheritdoc /> 
@@ -131,8 +69,8 @@ namespace SpaceCG.Rendering.D3D11
         {
             base.Dispose();
 
-            try { D3D11BGRASharedTexture?.Dispose(); } finally { D3D11BGRASharedTexture = null; }
-            try { D3D11Device?.Dispose(); } finally { D3D11Device = null; }
+            try { _d3d9Device?.Dispose(); } finally { _d3d9Device = null; }
+            try { _d3d11Texture2D?.Dispose(); } finally { _d3d11Texture2D = null; }
         }
     }
 }

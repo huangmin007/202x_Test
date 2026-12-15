@@ -14,8 +14,10 @@ namespace SpaceCG.Rendering.D3D11
         /// </summary>
         /// <param name="width"></param>
         /// <param name="height"></param>
-        public D3D11SurfaceRenderer(int width, int height) : base(width, height, PixelFormat.D3D11)
+        /// <param name="d3d11Device">D3D11 Device</param>
+        public D3D11SurfaceRenderer(int width, int height, SharpDX.Direct3D11.Device d3d11Device) : base(width, height, PixelFormat.D3D11)
         {
+            CreateD3D11VideoProcessor(d3d11Device);
         }
 
         /// <inheritdoc /> 

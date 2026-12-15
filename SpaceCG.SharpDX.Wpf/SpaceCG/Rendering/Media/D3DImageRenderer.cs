@@ -9,7 +9,6 @@ using SpaceCG.Rendering.Core;
 using System.Windows.Media;
 using SpaceCG.Rendering.D3D9;
 using SpaceCG.Rendering.D3D11;
-using SharpDX.Direct3D11;
 
 namespace SpaceCG.Rendering.Media
 {
@@ -19,19 +18,11 @@ namespace SpaceCG.Rendering.Media
         /// <inheritdoc />
         public ImageSource Source => d3dImage;
 
+        private readonly D3DImage d3dImage;
         private Int32Rect dirtyRect = Int32Rect.Empty;
 
-        private readonly D3DImage d3dImage;
-
         private IPixelRenderer pixelRenderer;
-        /// <summary>保留字段；当前渲染器选择不受该属性影响。</summary>
-        public bool UseD3D11Renderer { get; set; } = false;
-
-        private readonly ConcurrentQueue<MediaFrame> Frames;
         private Core.PixelFormat pixelFormat = Core.PixelFormat.NONE;
-
-        private Task renderTask;
-        private CancellationTokenSource cancellationTokenSource;
 
         /// <summary>
         /// 构造函数
@@ -40,10 +31,6 @@ namespace SpaceCG.Rendering.Media
         {
             d3dImage = new D3DImage();
             d3dImage.IsFrontBufferAvailableChanged += D3DImage_IsFrontBufferAvailableChanged;
-
-            Frames = new ConcurrentQueue<MediaFrame>();
-            cancellationTokenSource = new CancellationTokenSource();
-            renderTask = Task.Factory.StartNew(() => RenderVideoFrameThread(cancellationTokenSource.Token), TaskCreationOptions.LongRunning);
         }
 
         private void D3DImage_IsFrontBufferAvailableChanged(object sender, DependencyPropertyChangedEventArgs e)
@@ -117,7 +104,6 @@ namespace SpaceCG.Rendering.Media
             if (isException)
             {
                 SetBackBuffer(pixelRenderer.BackBuffer);
-                //UpdateDisplay();
             }
         }
 
@@ -125,84 +111,73 @@ namespace SpaceCG.Rendering.Media
         public void RenderColor(Color color) => pixelRenderer?.RenderColor(color);
 
         /// <inheritdoc /> 
-        public void RenderFrame(MediaFrame frame) => Frames.Enqueue(frame);
-
-        /// <summary>消费帧队列并按格式切换渲染器。</summary>
-        private void RenderVideoFrameThread(CancellationToken cancellationToken)
+        public void RenderFrame(MediaFrame frame)
         {
-            while (true)
+            if (frame.Width != dirtyRect.Width || frame.Height != dirtyRect.Height || frame.Format != pixelFormat)
             {
-                if (cancellationToken == null || cancellationToken.IsCancellationRequested) break;
-
-                if (Frames.IsEmpty || !Frames.TryDequeue(out var frame))
-                {
-                    Thread.Sleep(2);
-                    continue;
-                }
-
-                if (pixelRenderer == null || frame.Width != dirtyRect.Width || frame.Height != dirtyRect.Height || frame.Format != pixelFormat)
+                if (pixelRenderer != null)
                 {
                     pixelRenderer?.Dispose();
                     pixelRenderer = null;
                     Trace.WriteLine($"pixelRenderer Dispose");
-
-                    switch (frame.Format)
-                    {
-                        case Core.PixelFormat.DXVA2_VLD:
-                            pixelRenderer = new D3D9SurfaceRenderer(frame.Width, frame.Height);
-                            break;
-
-                        case Core.PixelFormat.D3D11:
-                            pixelRenderer = new D3D11SurfaceRenderer(frame.Width, frame.Height);
-                            break;
-
-                        case Core.PixelFormat.NV12:
-                            pixelRenderer = new D3D11NV12Renderer(frame.Width, frame.Height);
-                            break;
-
-                        case Core.PixelFormat.BGRA:
-                            // BGRA8 纹理无需色彩转换，直接复制进共享纹理。
-                            pixelRenderer = new D3D11BGRASurfaceRenderer(frame.Width, frame.Height);
-                            break;
-                    }
-
-                    Trace.WriteLine($"PixelRenderer Create: {pixelRenderer?.GetType().Name}");
-
-                    dirtyRect.Width = frame.Width;
-                    dirtyRect.Height = frame.Height;
-                    pixelFormat = frame.Format;
-                    SetBackBuffer(pixelRenderer.BackBuffer);
                 }
 
-                try
+                switch (frame.Format)
                 {
-                    if (pixelRenderer != null)
-                    {
-                        pixelRenderer.RenderFrame(frame);
-                        if (frame.Sequence == 0) SetBackBuffer(pixelRenderer.BackBuffer);
-                    }
+                    #region GPU-GPU
+                    case Core.PixelFormat.DXVA2_VLD:
+                        var d3d9Surface = frame.GetResource<SharpDX.Direct3D9.Surface>();
+                        if (d3d9Surface == null || d3d9Surface.IsDisposed)
+                            throw new ArgumentException($"获取 D3D9 Surface 帧资源不是有效的 Direct3D9.Surface（Resource={frame.Resource}）");
+                        pixelRenderer = new D3D9SurfaceRenderer(frame.Width, frame.Height, d3d9Surface.Device);
+                        break;
+
+                    case Core.PixelFormat.D3D11:
+                        var d3d11Texture = frame.GetResource<SharpDX.Direct3D11.Texture2D>();
+                        if (d3d11Texture == null || d3d11Texture.IsDisposed)
+                            throw new ArgumentException($"获取 D3D11 Texture2D 帧资源不是有效的 Direct3D11.Texture2D（Resource={frame.Resource}）");
+                        pixelRenderer = new D3D11SurfaceRenderer(frame.Width, frame.Height, d3d11Texture.Device);
+                        break;
+                    #endregion
+
+                    #region CPU-GPU
+                    case Core.PixelFormat.NV12:
+                        var adapterIndex = DxResourceExtensions.GetDiscreteAdapterIndex();
+                        pixelRenderer = new D3D11NV12Renderer(frame.Width, frame.Height, adapterIndex);
+                        break;
+
+                    case Core.PixelFormat.BGRA:
+                        break;
+                    #endregion
+
+                    default:
+                        throw new NotSupportedException($"暂不支持的渲染格式");
                 }
-                catch (Exception ex)
-                {
-                    Trace.WriteLine($"D3DImageRenderer RenderVideoFrame Exception: {ex.Message}");
-                }
-                finally
-                {
-                    frame?.Dispose();
-                }
+
+                pixelFormat = frame.Format;
+                dirtyRect.Width = frame.Width;
+                dirtyRect.Height = frame.Height;
+                SetBackBuffer(pixelRenderer.BackBuffer);
             }
-            ClearRenderer();
+
+            try
+            {
+                if (pixelRenderer != null)
+                    pixelRenderer.RenderFrame(frame);
+            }
+            catch (Exception ex)
+            {
+                Trace.WriteLine($"D3DImageRenderer RenderVideoFrame Exception: {ex.Message}");
+            }
+            finally
+            {
+                frame?.Dispose();
+            }
         }
 
         /// <inheritdoc /> 
         public void ClearRenderer()
-        {
-            while (!Frames.IsEmpty)
-            {
-                if (Frames.TryDequeue(out var frame) && frame is IDisposable resource)
-                    resource.Dispose();
-            }
-
+        {            
             dirtyRect = Int32Rect.Empty;
             pixelFormat = Core.PixelFormat.NONE;
 
@@ -215,10 +190,6 @@ namespace SpaceCG.Rendering.Media
         /// <inheritdoc /> 
         public void Dispose()
         {
-            try { cancellationTokenSource?.Cancel(); } catch { }
-            try { renderTask?.Wait(200); renderTask?.Dispose(); } finally { renderTask = null; }
-            try { cancellationTokenSource?.Dispose(); } finally { cancellationTokenSource = null; }
-
             ClearRenderer();
         }
     }
