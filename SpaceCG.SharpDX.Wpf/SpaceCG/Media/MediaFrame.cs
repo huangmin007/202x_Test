@@ -1,6 +1,7 @@
 ﻿using System;
+using SpaceCG.Rendering;
 
-namespace SpaceCG.Rendering.Core
+namespace SpaceCG.Media
 {
     /// <summary>
     /// 统一帧视图，供渲染器读取一帧数据。

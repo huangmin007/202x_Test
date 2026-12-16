@@ -8,10 +8,10 @@ using SharpDX.Direct3D9;
 using SharpDX.Mathematics.Interop;
 using SharpDX.MediaFoundation;
 using SharpDX.MediaFoundation.DirectX;
-using SpaceCG.Rendering.Core;
-using SpaceCG.Rendering.Media;
-using MfPixelFormat = SpaceCG.Rendering.Core.PixelFormat;
-using MfMediaFrame = SpaceCG.Rendering.Core.MediaFrame;
+using MfPixelFormat = SpaceCG.Rendering.PixelFormat;
+using MfMediaFrame = SpaceCG.Media.MediaFrame;
+using SpaceCG.Extensions;
+using SpaceCG.Media;
 
 namespace SDX.MF
 {
@@ -56,7 +56,7 @@ namespace SDX.MF
 
             // 解码侧 D3D9Ex 设备：本示例自建自持有（adapter 2，与老库 D3D9Shared 原参数一致）
             //_d3d9Device = CreateDecodeDevice(2);
-            _d3d9Device = DxResourceExtensions.CreateD3D9Device(2);
+            _d3d9Device = DxResourceExtensions.CreateD3D9Device(0);
 
             _dispatcher = Dispatcher.CurrentDispatcher;
 

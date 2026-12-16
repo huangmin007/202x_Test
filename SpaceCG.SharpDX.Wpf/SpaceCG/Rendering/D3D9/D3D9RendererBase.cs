@@ -2,7 +2,9 @@
 using System.Diagnostics;
 using SharpDX.Direct3D9;
 using SharpDX.Mathematics.Interop;
-using SpaceCG.Rendering.Core;
+using SpaceCG.Extensions;
+using SpaceCG.Media;
+using SpaceCG.Rendering;
 using Color = System.Windows.Media.Color;
 
 namespace SpaceCG.Rendering.D3D9
@@ -69,6 +71,8 @@ namespace SpaceCG.Rendering.D3D9
                 _d3d9Texture = new Texture(device, Width, Height, 1, Usage.RenderTarget, SharpDX.Direct3D9.Format.A8R8G8B8, Pool.Default, ref sharedHandle);
 
             _d3d9Surface = _d3d9Texture.GetSurfaceLevel(0);
+
+            Trace.WriteLine($"D3D9 Dveice Luid:0x{DxResourceExtensions.GetAdapterLuid(_d3d9Surface.Device):X2}");
         }
        
         /// <summary>用 WPF 测试 <see cref="Color"/> 填充当前 RenderTarget。</summary>

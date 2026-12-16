@@ -1,6 +1,7 @@
 ﻿using System.Diagnostics;
 using SharpDX.Direct3D11;
-using SpaceCG.Rendering.Core;
+using SpaceCG.Media;
+using SpaceCG.Rendering;
 
 namespace SpaceCG.Rendering.D3D11
 {

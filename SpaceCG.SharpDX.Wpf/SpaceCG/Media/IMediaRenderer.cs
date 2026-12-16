@@ -1,7 +1,7 @@
 ﻿using System;
 using System.Windows.Media;
 
-namespace SpaceCG.Rendering.Core
+namespace SpaceCG.Media
 {
     /// <summary>
     /// 媒体渲染门面接口，表示 WPF 显示出口。

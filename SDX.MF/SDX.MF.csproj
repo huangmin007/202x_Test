@@ -91,6 +91,7 @@
     <Compile Include="Example09.cs" />
     <Compile Include="Example10.cs" />
     <Compile Include="Example11.cs" />
+    <Compile Include="Example12.cs" />
     <Compile Include="RendererSelfTest.cs" />
     <Compile Include="SpaceCG\Renderer\D3D9\HapDxt9Renderer.cs" />
     <Compile Include="SpaceCG\MediaFoundation\HapDecoder.cs" />

@@ -2,7 +2,7 @@
 using System.Diagnostics;
 using SharpDX.Direct3D11;
 using SharpDX.Mathematics.Interop;
-using SpaceCG.Rendering.Core;
+using SpaceCG.Rendering;
 
 namespace SpaceCG.Rendering.D3D11
 {

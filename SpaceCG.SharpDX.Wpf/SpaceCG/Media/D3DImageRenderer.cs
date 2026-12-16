@@ -5,12 +5,14 @@ using System.Windows;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Interop;
-using SpaceCG.Rendering.Core;
 using System.Windows.Media;
 using SpaceCG.Rendering.D3D9;
 using SpaceCG.Rendering.D3D11;
+using SpaceCG.Extensions;
+using SpaceCG.Rendering;
+using SpaceCG.Media;
 
-namespace SpaceCG.Rendering.Media
+namespace SpaceCG.Media
 {
     /// <summary>把帧渲染到 D3D9 RenderTarget，并作为 WPF ImageSource 呈现。</summary>
     public sealed class D3DImageRenderer : IMediaRenderer
@@ -22,7 +24,7 @@ namespace SpaceCG.Rendering.Media
         private Int32Rect dirtyRect = Int32Rect.Empty;
 
         private IPixelRenderer pixelRenderer;
-        private Core.PixelFormat pixelFormat = Core.PixelFormat.NONE;
+        private Rendering.PixelFormat pixelFormat = Rendering.PixelFormat.NONE;
 
         /// <summary>
         /// 构造函数
@@ -81,7 +83,7 @@ namespace SpaceCG.Rendering.Media
         {
             if (d3dImage == null || !d3dImage.IsFrontBufferAvailable) return;
             if (pixelRenderer == null || pixelRenderer.BackBuffer == IntPtr.Zero) return;
-            if (dirtyRect.Width <= 1 || dirtyRect.Height <= 1 || pixelRenderer.Format == Core.PixelFormat.NONE) return;
+            if (dirtyRect.Width <= 1 || dirtyRect.Height <= 1 || pixelRenderer.Format == Rendering.PixelFormat.NONE) return;
             
             d3dImage.Lock();
             var isException = false;
@@ -125,14 +127,14 @@ namespace SpaceCG.Rendering.Media
                 switch (frame.Format)
                 {
                     #region GPU-GPU
-                    case Core.PixelFormat.DXVA2_VLD:
+                    case Rendering.PixelFormat.DXVA2_VLD:
                         var d3d9Surface = frame.GetResource<SharpDX.Direct3D9.Surface>();
                         if (d3d9Surface == null || d3d9Surface.IsDisposed)
                             throw new ArgumentException($"获取 D3D9 Surface 帧资源不是有效的 Direct3D9.Surface（Resource={frame.Resource}）");
                         pixelRenderer = new D3D9SurfaceRenderer(frame.Width, frame.Height, d3d9Surface.Device);
                         break;
 
-                    case Core.PixelFormat.D3D11:
+                    case Rendering.PixelFormat.D3D11:
                         var d3d11Texture = frame.GetResource<SharpDX.Direct3D11.Texture2D>();
                         if (d3d11Texture == null || d3d11Texture.IsDisposed)
                             throw new ArgumentException($"获取 D3D11 Texture2D 帧资源不是有效的 Direct3D11.Texture2D（Resource={frame.Resource}）");
@@ -141,12 +143,17 @@ namespace SpaceCG.Rendering.Media
                     #endregion
 
                     #region CPU-GPU
-                    case Core.PixelFormat.NV12:
+                    case Rendering.PixelFormat.NV12:
                         var adapterIndex = DxResourceExtensions.GetDiscreteAdapterIndex();
                         pixelRenderer = new D3D11NV12Renderer(frame.Width, frame.Height, adapterIndex);
                         break;
 
-                    case Core.PixelFormat.BGRA:
+                    case Rendering.PixelFormat.BGRA:
+                        var bgraTexture = frame.GetResource<SharpDX.Direct3D11.Texture2D>();
+                        if (bgraTexture == null || bgraTexture.IsDisposed)
+                            throw new ArgumentException($"获取 D3D11 BGRA 帧资源不是有效的 Direct3D11.Texture2D（Resource={frame.Resource}）；CPU BGRA 路径尚未实现。");
+                        // BGRA8 无需色彩转换：D3D11BGRASurfaceRenderer 从帧纹理取设备，建同设备共享纹理后直拷上屏。
+                        pixelRenderer = new D3D11BGRASurfaceRenderer(frame.Width, frame.Height, bgraTexture.Device);
                         break;
                     #endregion
 
@@ -179,7 +186,7 @@ namespace SpaceCG.Rendering.Media
         public void ClearRenderer()
         {            
             dirtyRect = Int32Rect.Empty;
-            pixelFormat = Core.PixelFormat.NONE;
+            pixelFormat = Rendering.PixelFormat.NONE;
 
             SetBackBuffer(IntPtr.Zero);
 

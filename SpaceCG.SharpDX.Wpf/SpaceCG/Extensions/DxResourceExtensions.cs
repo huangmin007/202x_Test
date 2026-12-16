@@ -6,7 +6,7 @@ using SharpDX;
 using SharpDX.Direct3D;
 using SharpDX.DXGI;
 
-namespace SpaceCG.Rendering.Core
+namespace SpaceCG.Extensions
 {
     /// <summary>D3D9 / D3D11 设备与适配器 LUID、D3D9 适配器索引之间的转换。</summary>
     /// <remarks>LUID 是跨 API 的适配器标识；D3D9 适配器索引只在 D3D9Ex 枚举内有效。</remarks>
@@ -15,7 +15,7 @@ namespace SpaceCG.Rendering.Core
         /// <summary>
         /// Direct3DEx Instance
         /// </summary>
-        static readonly SharpDX.Direct3D9.Direct3DEx _direct3DEx = new SharpDX.Direct3D9.Direct3DEx();
+        internal static readonly Direct3DEx _direct3DEx = new Direct3DEx();
 
         #region Device Adapter Index/Luid
         /// <summary> 适配器数量 </summary>
@@ -63,7 +63,7 @@ namespace SpaceCG.Rendering.Core
                 throw new ArgumentNullException(nameof(d3d11Device));
 
             using (var dxgiDevice = d3d11Device.QueryInterface<SharpDX.DXGI.Device>())
-            using (var adapter = dxgiDevice.GetParent<SharpDX.DXGI.Adapter>())
+            using (var adapter = dxgiDevice.GetParent<Adapter>())
             {
                 return adapter.Description.Luid;
             }
@@ -179,7 +179,7 @@ namespace SpaceCG.Rendering.Core
                 if (d3d11device == null)
                     throw new InvalidOperationException("无法创建任何可用 feature level 的 D3D11 硬件设备。");
 
-                using (var multithread = d3d11device.QueryInterface<SharpDX.Direct3D11.Multithread>())
+                using (var multithread = d3d11device.QueryInterface<Multithread>())
                 {
                     multithread.SetMultithreadProtected(true);
                 }
@@ -201,7 +201,7 @@ namespace SpaceCG.Rendering.Core
 
         #region D3D9/D3D11 Resources
         /// <summary>判断纹理是否创建为跨设备共享资源。</summary>
-        public static bool IsShareable(this SharpDX.Direct3D11.Texture2D texture)
+        public static bool IsShareable(this Texture2D texture)
         {
             return texture != null && texture.Description.OptionFlags.HasFlag(ResourceOptionFlags.Shared);
         }
@@ -221,7 +221,7 @@ namespace SpaceCG.Rendering.Core
         }
 
         /// <summary>获取纹理的共享句柄。</summary>
-        public static IntPtr GetSharedHandle(this SharpDX.Direct3D11.Texture2D texture)
+        public static IntPtr GetSharedHandle(this Texture2D texture)
         {
             if (texture == null) return IntPtr.Zero;
 
@@ -300,7 +300,7 @@ namespace SpaceCG.Rendering.Core
                     var lineSize = Math.Min(dstLineSize, srcLinesize);
                     for (int y = 0; y < height; y++)
                     {
-                        System.Buffer.MemoryCopy((source + y * srcLinesize), dataPointer + y * dstLineSize, lineSize, lineSize);
+                        System.Buffer.MemoryCopy(source + y * srcLinesize, dataPointer + y * dstLineSize, lineSize, lineSize);
                     }
                 }
             }

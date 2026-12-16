@@ -1,4 +1,4 @@
-﻿namespace SpaceCG.Rendering.Core
+﻿namespace SpaceCG.Rendering
 {
     /// <summary>
     /// 渲染层常用像素 / 帧格式。

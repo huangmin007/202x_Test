@@ -4,9 +4,15 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:SDX.MF"
+        xmlns:sp="clr-namespace:SpaceCG.Media;assembly=SpaceCG.SharpDX.Wpf"
         mc:Ignorable="d"
         Title="MainWindow" Width="1280" Height="720" Background="#FFDDDDDD" Loaded="Window_Loaded" >
     <Grid>
-        <Image Name="Image_View" />
+        <Image Name="Image_View" Visibility="Hidden" />
+        <!--
+        <sp:MFPlayer Margin="30" MediaSource="D:\Videos\TestVideo\video\loop\1_1.mp4" />
+        -->
+        <sp:MFElement MediaSource="D:\Videos\TestVideo\video\loop\1_1.mp4" AutoPlay="True" />
+
     </Grid>
 </Window>

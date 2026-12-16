@@ -1,6 +1,7 @@
 ﻿using System;
+using SpaceCG.Media;
 
-namespace SpaceCG.Rendering.Core
+namespace SpaceCG.Rendering
 {
     /// <summary>
     /// 像素级渲染器接口，负责把帧写入后台缓冲区。

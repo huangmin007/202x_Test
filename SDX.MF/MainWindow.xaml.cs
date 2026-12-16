@@ -13,6 +13,7 @@ using NModbus.Serial;
 using SharpDX.Direct3D11;
 using SharpDX.Direct3D9;
 using SharpDX.MediaFoundation;
+using SpaceCG.Media;
 
 namespace SDX.MF
 {
@@ -31,7 +32,8 @@ namespace SDX.MF
         //private const string TestVideoUrl = @"D:\Videos\TestVideo\bottom_H265.mp4";
         //private const string TestVideoUrl = @"D:\Videos\TestVideo\1.mov";
         //private const string TestVideoUrl = @"D:\Videos\TestVideo\4K_Alpha.mov";
-        private const string TestVideoUrl = @"D:\Videos\TestVideo\Brain.mov";
+        //private const string TestVideoUrl = @"D:\Videos\TestVideo\Brain.mov";
+        private const string TestVideoUrl = @"D:\Videos\TestVideo\video\loop\1_1.mp4";
 
         private Example01 _example01;
         private Example02 _example02;
@@ -44,6 +46,7 @@ namespace SDX.MF
         private Example09 _example09;
         private Example10 _example10;
         private Example11 _example11;
+        private Example12 _example12;
 
         private SerialPort serialPort;
         private IModbusMaster modbusMaster;
@@ -120,6 +123,11 @@ namespace SDX.MF
                     StopAllExamples();
                     StartExample11();
                     break;
+
+                case Key.D0:
+                    StopAllExamples();
+                    StartExample12();
+                    break;
             }
         }
 
@@ -135,6 +143,14 @@ namespace SDX.MF
             //_example05 = new Example05(Image_View);
             //_example05.Open(TestVideoUrl);
 
+            var uri = new Uri($"https://h66.net/1.mp4");
+            Trace.WriteLine($"{uri.IsFile}");
+
+            //var mfElement = new MFElement();
+            //mfElement.MediaSource = new Uri(TestVideoUrl);
+            //mfElement.Play();
+            //Image_View.Source = mfElement.Source;
+
             using (var direct3D = new Direct3DEx())
             {
                 var count = direct3D.AdapterCount;
@@ -148,10 +164,14 @@ namespace SDX.MF
                 //return direct3D.GetAdapterLuid(adapterIndex);
             }
 
+            //StartExample02();
+            //StartExample05();
             //StartExample06();
             //StartExample09();
             //StartExample10();
-            StartExample11();
+            //StartExample11();
+            //StartExample12();
+
 #if false
             Trace.WriteLine($"--");
 
@@ -231,6 +251,9 @@ namespace SDX.MF
             try { _example11?.Dispose(); } catch (Exception ex) { Trace.TraceError(ex.Message); }
             _example11 = null;
 
+            try { _example12?.Dispose(); } catch (Exception ex) { Trace.TraceError(ex.Message); }
+            _example12 = null;
+
             Image_View.Source = null;
         }
 
@@ -255,7 +278,12 @@ namespace SDX.MF
             _example03.Start();
             Trace.WriteLine("Started Example03: Desktop Duplication");
         }
-
+        private void StartExample05()
+        {
+            _example05 = new Example05(Image_View);
+            _example05.Open(TestVideoUrl);
+            Trace.WriteLine("Started Example06: D3D11VA SourceReader");
+        }
         private void StartExample06()
         {
             _example06 = new Example06(Image_View);
@@ -291,7 +319,8 @@ namespace SDX.MF
         private void StartExample10()
         {
             _example10 = new Example10(Image_View);
-            _example10.Open(@"D:\Videos\TestVideo\HD.Club-4K.mp4");
+            _example10.Open(@"D:\Videos\TestVideo\bottom_H265.mp4");
+            //_example10.Open(@"D:\Videos\TestVideo\HD.Club-4K.mp4");
             Trace.WriteLine("Started Example10: MF DXVA2 + SharpDX.Wpf renderer");
         }
 
@@ -299,10 +328,18 @@ namespace SDX.MF
         private void StartExample11()
         {
             _example11 = new Example11(Image_View);
-            //_example11.Open(@"D:\Videos\TestVideo\bottom_H265.mp4");
-            _example11.Open(@"D:\Videos\TestVideo\Demo_4k.mp4");
+            _example11.Open(@"D:\Videos\TestVideo\bottom_H265.mp4");
+            //_example11.Open(@"D:\Videos\TestVideo\Demo_4k.mp4");
             //_example11.Open(@"D:\Videos\TestVideo\1080P_Test2.mp4");
             Trace.WriteLine("Started Example11: MF D3D11VA + SharpDX.Wpf renderer");
+        }
+
+        /// <summary>Example12：MediaEngine 帧服务器输出 BGRA Surface → 新库 D3DImageRenderer.BGRA 分支渲染（按键 D0）</summary>
+        private void StartExample12()
+        {
+            _example12 = new Example12(Image_View);
+            _example12.Open(TestVideoUrl);
+            Trace.WriteLine("Started Example12: MediaEngine BGRA surface + SharpDX.Wpf renderer");
         }
 
 

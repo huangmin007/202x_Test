@@ -1,7 +1,7 @@
 ﻿using System;
 using System.Runtime.InteropServices;
 
-namespace SpaceCG.Rendering
+namespace SpaceCG.Extensions
 {
     /// <summary>
     /// 渲染相关平台原生函数声明。

@@ -54,7 +54,7 @@ namespace SpaceCG.Renderer.D3D9
         /// <summary>确保 D3D9 设备已初始化（幂等、线程安全，使用主适配器 0）</summary>
         public static void EnsureInitialized()
         {
-            //EnsureInitialized(0);
+            EnsureInitialized(0);
         }
 
         /// <summary>

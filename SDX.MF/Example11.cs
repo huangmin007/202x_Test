@@ -7,11 +7,11 @@ using SharpDX;
 using SharpDX.Direct3D;
 using SharpDX.Direct3D11;
 using SharpDX.MediaFoundation;
-using SpaceCG.Rendering.Media;
-using MfPixelFormat = SpaceCG.Rendering.Core.PixelFormat;
-using MfMediaFrame = SpaceCG.Rendering.Core.MediaFrame;
+using MfPixelFormat = SpaceCG.Rendering.PixelFormat;
+using MfMediaFrame = SpaceCG.Media.MediaFrame;
 using System.Windows.Media;
-using SpaceCG.Rendering.Core;
+using SpaceCG.Extensions;
+using SpaceCG.Media;
 
 namespace SDX.MF
 {
@@ -65,41 +65,6 @@ namespace SDX.MF
             _renderer?.UpdateDisplay();
         }
 
-        /// <summary>创建解码侧 D3D11 设备（BgraSupport + VideoSupport，多级 feature level 降级）。</summary>
-        private static SharpDX.Direct3D11.Device CreateDecodeDevice()
-        {
-            const DeviceCreationFlags flags = DeviceCreationFlags.BgraSupport | DeviceCreationFlags.VideoSupport;
-            FeatureLevel[][] levelGroups =
-            {
-                new[] { FeatureLevel.Level_11_1, FeatureLevel.Level_11_0 },
-                new[] { FeatureLevel.Level_10_1, FeatureLevel.Level_10_0 },
-                new[] { FeatureLevel.Level_9_3, FeatureLevel.Level_9_2, FeatureLevel.Level_9_1 },
-            };
-
-            SharpDX.Direct3D11.Device device = null;
-            foreach (FeatureLevel[] levels in levelGroups)
-            {
-                try
-                {
-                    device = new SharpDX.Direct3D11.Device(DriverType.Hardware, flags, levels);
-                    break;
-                }
-                catch (SharpDXException ex)
-                {
-                    Trace.TraceWarning($"Example11 D3D11 feature level {levels[0]} 不可用：{ex.Message}");
-                }
-            }
-            if (device == null)
-                throw new InvalidOperationException("Example11 无法创建任何可用 feature level 的 D3D11 硬件设备。");
-
-            // MF 帧服务器会在解码线程写设备资源，打开多线程保护（与原 D3D11Shared 策略一致）
-            using (var multithread = device.QueryInterface<Multithread>())
-                multithread.SetMultithreadProtected(true);
-
-            Trace.WriteLine($"Example11 D3D11 device ready: featureLevel={device.FeatureLevel}");
-            return device;
-        }
-
         /// <summary>打开文件并开始解码（UI 线程调用）。</summary>
         public void Open(string filePath)
         {
@@ -109,6 +74,7 @@ namespace SDX.MF
             // 1) 解码侧 D3D11 设备：本示例自己创建并持有；渲染器会从帧纹理取到同一设备
             //_d3d11Device = CreateDecodeDevice();
             _d3d11Device = DxResourceExtensions.CreateD3D11Device(0);
+            Trace.WriteLine($"D3D11 Device Luid: 0x{DxResourceExtensions.GetAdapterLuid(_d3d11Device):X2}");
 
             // DXGI 设备管理器：D3D11VA 硬解的关键，绑定解码侧 D3D11 设备
             _dxgiManager = new DXGIDeviceManager();
