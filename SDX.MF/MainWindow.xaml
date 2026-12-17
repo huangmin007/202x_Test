@@ -12,7 +12,29 @@
         <!--
         <sp:MFPlayer Margin="30" MediaSource="D:\Videos\TestVideo\video\loop\1_1.mp4" />
         -->
-        <sp:MFElement MediaSource="D:\Videos\TestVideo\video\loop\1_1.mp4" AutoPlay="True" />
+        <sp:MEElement Name="meElement"  MediaSource="D:\Pictures\Resources\zh-CN.jpg\0.Page_Content_CN.jpg" AdapterSelection="Intel" AutoPlay="True"   />
 
+        <StackPanel Orientation="Vertical" Margin="0" HorizontalAlignment="Left">
+            <StackPanel.Resources>
+                <Style TargetType="Label">
+                    <Setter Property="FontSize" Value="14" />
+                    <Setter Property="Foreground" Value="Red" />
+                </Style>
+            </StackPanel.Resources>
+            <Label Content="{Binding MediaSource, ElementName=meElement}" ContentStringFormat="Source: {0}" />
+            <Label Content="{Binding AutoPlay, ElementName=meElement}" ContentStringFormat="AutoPlay: {0}" />
+            <Label Content="{Binding Loop, ElementName=meElement}" ContentStringFormat="Loop: {0}" />
+            <Label Content="{Binding IsMuted, ElementName=meElement}" ContentStringFormat="IsMuted: {0}" />
+            <Label Content="{Binding Volume, ElementName=meElement}" ContentStringFormat="Volume: {0}" />
+            <Label Content="{Binding PlaybackRate, ElementName=meElement}" ContentStringFormat="PlaybackRate: {0}" />
+            <Label Content="{Binding IsPaused, ElementName=meElement}" ContentStringFormat="IsPaused: {0}" />
+            <Label Content="{Binding HasVideo, ElementName=meElement}" ContentStringFormat="HasVideo: {0}" />
+            <Label Content="{Binding HasAudio, ElementName=meElement}" ContentStringFormat="HasAudio: {0}" />
+            <Label Content="{Binding CurrentTime, ElementName=meElement}" ContentStringFormat="CurrentTime: {0}" />
+            <Label Content="{Binding Duration, ElementName=meElement}" ContentStringFormat="Duration: {0}" />
+            <Label Content="{Binding FrameWidth, ElementName=meElement}" ContentStringFormat="FrameWidth: {0}" />
+            <Label Content="{Binding FrameHeight, ElementName=meElement}" ContentStringFormat="FrameHeight: {0}" />
+            <Label Content="{Binding FrameRate, ElementName=meElement}" ContentStringFormat="FrameRate: {0}" />
+        </StackPanel>
     </Grid>
 </Window>

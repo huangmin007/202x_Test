@@ -87,7 +87,7 @@ namespace SpaceCG.Extensions
                 if (_direct3DEx.GetAdapterIdentifier(i).VendorId == 0x1002) return i;
 
             for (int i = 0; i < adapterCount; i++)
-                if (_direct3DEx.GetAdapterIdentifier(i).VendorId != 0x8086) return i;
+                if (_direct3DEx.GetAdapterIdentifier(i).VendorId == 0x8086) return i;
 
             return 0;
         }

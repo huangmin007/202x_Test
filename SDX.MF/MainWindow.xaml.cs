@@ -76,7 +76,7 @@ namespace SDX.MF
         protected override void OnKeyDown(KeyEventArgs e)
         {
             base.OnKeyDown(e);
-
+            Trace.WriteLine($"OnKeyDown::{e.Key}");
             switch (e.Key)
             {
                 case Key.D1:
@@ -128,6 +128,44 @@ namespace SDX.MF
                     StopAllExamples();
                     StartExample12();
                     break;
+
+                case Key.A:
+                    //meElement.Test();
+                    meElement.MediaSource = ("D:\\Videos\\TestVideo\\video\\loop\\2_1.mp4");
+                    break;
+                case Key.S:
+                    //meElement.Test();
+                    meElement.MediaSource = ("D:\\Videos\\TestVideo\\video\\loop\\3_1.mp4");
+                    break;
+                case Key.Z:
+                    //meElement.Test();
+                    meElement.MediaSource = ("D:\\Videos\\TestVideo\\1080P_Test2.mp4");
+                    break;
+
+                case Key.X:
+                    meElement.MediaSource = ("D:\\Videos\\TestVideo\\[4KH265] AOA_Miniskirt.mp4");
+                    break;
+
+                case Key.Space:
+                    if (meElement.IsPaused) meElement.Play();
+                    else meElement.Pause();
+                    break;
+
+                case Key.T:
+                    meElement.Stop();
+                    break;
+
+                case Key.R:
+                    meElement.Play();
+                    break;
+
+                case Key.E:
+                    meElement.Seek(TimeSpan.FromSeconds(1.0));
+                    break;
+
+                case Key.W:
+                    meElement.PlaybackRate = 1.0;
+                    break;
             }
         }
 
@@ -143,13 +181,8 @@ namespace SDX.MF
             //_example05 = new Example05(Image_View);
             //_example05.Open(TestVideoUrl);
 
-            var uri = new Uri($"https://h66.net/1.mp4");
-            Trace.WriteLine($"{uri.IsFile}");
-
-            //var mfElement = new MFElement();
-            //mfElement.MediaSource = new Uri(TestVideoUrl);
-            //mfElement.Play();
-            //Image_View.Source = mfElement.Source;
+            var uri = new Uri($"https://h66.net/1.mp4/1.jpg");
+            Trace.WriteLine($"{uri.IsFile},,{uri.LocalPath},,{uri.AbsoluteUri}");
 
             using (var direct3D = new Direct3DEx())
             {
