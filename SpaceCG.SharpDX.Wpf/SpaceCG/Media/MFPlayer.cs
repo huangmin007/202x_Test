@@ -23,7 +23,7 @@ namespace SpaceCG.Media
     /// <summary>
     /// MFPlayer 媒体失败事件参数，携带导致失败的异常与错误描述。
     /// </summary>
-    public sealed class MediaFailedEventArgs : EventArgs
+    public sealed class MediaFailedEventArgs2 : EventArgs
     {
         /// <summary>导致失败的异常。</summary>
         public Exception Error { get; }
@@ -32,13 +32,13 @@ namespace SpaceCG.Media
         public string Message => Error?.Message ?? string.Empty;
 
         /// <summary>用异常构造。</summary>
-        public MediaFailedEventArgs(Exception error)
+        public MediaFailedEventArgs2(Exception error)
         {
             Error = error;
         }
 
         /// <summary>用错误描述构造。</summary>
-        public MediaFailedEventArgs(string message) : this(new Exception(message))
+        public MediaFailedEventArgs2(string message) : this(new Exception(message))
         {
         }
     }
@@ -278,7 +278,7 @@ namespace SpaceCG.Media
         /// <summary>播放结束（非循环）后触发。</summary>
         public event EventHandler MediaEnded;
         /// <summary>打开或解码失败后触发，参数携带导致失败的异常与错误描述。</summary>
-        public event EventHandler<MediaFailedEventArgs> MediaFailed;
+        public event EventHandler<MediaFailedEventArgs2> MediaFailed;
         /// <summary>首帧成功送显后触发（每次打开仅一次）。</summary>
         public event EventHandler MediaFirstFrame;
 
@@ -297,7 +297,7 @@ namespace SpaceCG.Media
             _dispatcher.BeginInvoke(new Action(() =>
             {
                 Trace.TraceError($"MFPlayer MediaFailed: {error.Message}");
-                MediaFailed?.Invoke(this, new MediaFailedEventArgs(error));
+                MediaFailed?.Invoke(this, new MediaFailedEventArgs2(error));
             }));
         }
 
