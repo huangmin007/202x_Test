@@ -1,7 +1,5 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Linq;
-using System.Text;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -18,52 +16,34 @@ using System.Diagnostics;
 using System.Windows.Media.Imaging;
 using SharpDX;
 using SharpDX.Mathematics.Interop;
-using SharpDX.Win32;
-
 
 // 注意这个类是要手写的，主要解决优化的问题
 namespace SpaceCG.Media
 {
-#if false
-    public sealed class MediaFailedEventArgs : EventArgs
-    {
-        /// <summary> 导致失败的异常。</summary>
-        public Exception Exception { get; internal set; }
-
-        /// <summary>  错误类别  </summary>
-        public MediaEngineErr ErrorCode { get; }
-
-        /// <summary>  HRESULT 错误码 </summary>
-        public int Result { get; }
-
-        public MediaFailedEventArgs(MediaEngineErr errorCode, int result)
-        {
-            this.ErrorCode = errorCode;
-            this.Result = result;
-        }
-
-        public MediaFailedEventArgs(Exception exception, MediaEngineErr errorCode, int result)
-        {
-            this.Exception = exception;
-            this.ErrorCode = errorCode;
-            this.Result = result;
-        }
-
-        public override string ToString()
-        {
-            return $"{nameof(MediaFailedEventArgs)} Error:{ErrorCode} Result:{Result} {Exception}";
-        }
-    }
-#endif
-
+    /// <summary>
+    /// Media Engine Event Args
+    /// </summary>
     public sealed class MediaChangedEventArgs : EventArgs
     {
+        /// <summary> Media Event Type  </summary>
+        /// <remarks>
+        /// <para><see cref="MediaEngineEvent.Error"/> 事件类型时，Param1: <see cref="MediaEngineErr"/> 枚举值，Param2: Result 错误码</para>
+        /// <para><see cref="MediaEngineEvent.FormatChange"/> 输出格式变化	，Param1: 0=视频，1=音频 </para>
+        /// </remarks>        
         public MediaEngineEvent EventType { get; internal set; }
 
+        /// <summary> Param1  </summary>
         public long Param1 { get; internal set; }
 
+        /// <summary> Param2  </summary>
         public int Param2 { get; internal set; }
 
+        /// <summary>
+        /// Media Engine Event Args
+        /// </summary>
+        /// <param name="eventType"></param>
+        /// <param name="param1"></param>
+        /// <param name="param2"></param>
         public MediaChangedEventArgs(MediaEngineEvent eventType, long param1, int param2)
         {
             EventType = eventType;
@@ -79,67 +59,14 @@ namespace SpaceCG.Media
             return $"{nameof(MediaChangedEventArgs)} EventType:{EventType}({(int)EventType}) ErrorCode:{(MediaEngineErr)Param1}({Param1}) Param2:{Param2}";
         }
     }
-#if false
-    /// <summary> 适配器选择策略：返回要使用的 D3D 适配器索引。</summary>
-    public delegate int AdapterSelector();
 
-    /// <summary> 常用的适配器选择策略集合。 </summary>
-    public static class AdapterSelectors
-    {
-        /// <summary> 默认始终使用适配器 0。 </summary>
-        public static readonly AdapterSelector Default = () => 0;
-
-        private static int GetAdapterIndex(int vendorId)
-        {
-            var _direct3DEx = DxResourceExtensions._direct3DEx;
-            var adapterCount = _direct3DEx.AdapterCount;
-
-            for (int i = 0; i < adapterCount; i++)
-                if (_direct3DEx.GetAdapterIdentifier(i).VendorId == vendorId) return i;
-
-            return 0;
-        }
-
-        /// <summary> 优先选择 NVIDIA 适配器，未找到时回退 0。 </summary>
-        public static readonly AdapterSelector Nvidia = () => GetAdapterIndex(0x10DE);
-
-        /// <summary> 优先选择 AMD 适配器，未找到时回退 0。 </summary>
-        public static readonly AdapterSelector Amd = () => GetAdapterIndex(0x1002);
-
-        /// <summary> 优先选择 Intel 适配器，未找到时回退 0。 </summary>
-        public static readonly AdapterSelector Intel = () => GetAdapterIndex(0x8086);
-
-        /// <summary> 按 NVIDIA → AMD → 非 Intel 的优先级自动选择。 </summary>
-        public static readonly AdapterSelector Auto = () =>
-        {
-            var _direct3DEx = DxResourceExtensions._direct3DEx;
-            var adapterCount = _direct3DEx.AdapterCount;
-
-            for (int i = 0; i < adapterCount; i++)
-            {
-                var id = _direct3DEx.GetAdapterIdentifier(i);
-                Trace.WriteLine($"Adapter[{i}] {id.Description}, VendorId=0x{id.VendorId:X4}");
-            }
-
-            for (int i = 0; i < adapterCount; i++)
-                if (_direct3DEx.GetAdapterIdentifier(i).VendorId == 0x10DE) return i;
-
-            for (int i = 0; i < adapterCount; i++)
-                if (_direct3DEx.GetAdapterIdentifier(i).VendorId == 0x1002) return i;
-
-            for (int i = 0; i < adapterCount; i++)
-                if (_direct3DEx.GetAdapterIdentifier(i).VendorId == 0x8086) return i;
-            return 0;
-        };
-    }
-#endif
     /// <summary> 适配器选择模式，用于 XAML 中指定 D3D 适配器选择策略。 </summary>
     public enum AdapterSelectionMode
     {
         /// <summary> 固定使用适配器 0。 </summary>
         Default,
 
-        /// <summary> 按 NVIDIA → AMD → 非 Intel 的优先级自动选择。 </summary>
+        /// <summary> 按 NVIDIA → AMD → Intel 的优先级自动选择。 </summary>
         Auto,
 
         /// <summary> 优先选择 NVIDIA 适配器。 </summary>
@@ -153,11 +80,12 @@ namespace SpaceCG.Media
     }
 
     /// <summary>
-    /// 基于 SharpDX.MediaFoundation.MediaEngine（帧服务器模式）的自包含视频播放控件。
+    /// 基于 SharpDX.MediaFoundation.<see cref="SharpDX.MediaFoundation.MediaEngine"/>（帧服务器模式）的自包含视频播放控件。
     /// <para>单类实现：MediaEngine → BGRA8 共享纹理 → D3D9Ex A8R8G8B8 RenderTarget → D3DImage 上屏链路内联。</para>
     /// </summary>
     /// <remarks>
-    /// 媒体路径使用 <see cref="MFSource"/>（因为 Image.Source 已被 D3DImage 占用）。设计模式下会真实解码并显示媒体的第一帧（失败时回退占位图），使 WPF 设计器可直接预览画面。
+    /// <para>整体目标是：达到快速显示、快速切换源，减少 UI 交互闪屏或是视觉上切换过程慢</para>
+    /// <para>存在的已知问题：如果是自动播放，则会出现 Load() 和渲染线程同时启动，但 Load() 是异步的，如果是音频文件，那这里的渲染线程还在？？？</para>
     /// </remarks>
     public sealed class MEMediaElement : Image
     {
@@ -177,8 +105,7 @@ namespace SpaceCG.Media
         public static readonly DependencyProperty MFSourceProperty = DependencyProperty.Register(nameof(MFSource), typeof(string), typeof(MEMediaElement), new PropertyMetadata(null, (d, e) =>
         {
             var element = (MEMediaElement)d;
-            //if (!element.IsLoaded) return;
-            if (!DesignerProperties.GetIsInDesignMode(element))
+            if (element.IsLoaded && !DesignerProperties.GetIsInDesignMode(element))
             {
                 element.OnMediaSourceChanged();
             }
@@ -191,12 +118,33 @@ namespace SpaceCG.Media
         }
 
         /// <summary> 标识 <see cref="AutoPlay"/> 依赖属性。</summary> 
-        public static readonly DependencyProperty AutoPlayProperty = DependencyProperty.Register(nameof(AutoPlay), typeof(bool), typeof(MEMediaElement), new PropertyMetadata(true));
+        public static readonly DependencyProperty AutoPlayProperty = DependencyProperty.Register(nameof(AutoPlay), typeof(bool), typeof(MEMediaElement), new PropertyMetadata(true, (d, e)=>
+        {
+            var element = (MEMediaElement)d; 
+            var mediaEngineEx = element._mediaEngineEx; 
+            if (mediaEngineEx != null && !mediaEngineEx.IsDisposed) 
+                mediaEngineEx.AutoPlay = (bool)e.NewValue; 
+        }));
         /// <summary> 加载后是否自动播放，默认为 true。</summary>
         public bool AutoPlay
         {
             get => (bool)GetValue(AutoPlayProperty);
             set => SetValue(AutoPlayProperty, value);
+        }
+
+        /// <summary> 标识 <see cref="EnableTimeUpdate"/> 依赖属性。</summary> 
+        public static readonly DependencyProperty EnableTimeUpdateProperty = DependencyProperty.Register(nameof(EnableTimeUpdate), typeof(bool), typeof(MEMediaElement), new PropertyMetadata(false, (d, e) =>
+        {
+            var element = (MEMediaElement)d;
+            var mediaEngineEx = element._mediaEngineEx;
+            if (mediaEngineEx != null && !mediaEngineEx.IsDisposed)
+                mediaEngineEx.EnableTimeUpdateTimer(new RawBool((bool)e.NewValue));
+        }));
+        /// <summary> 是否开启 <see cref="MediaEngineEvent.TimeUpdate"/> 事件，默认为 false。</summary>
+        public bool EnableTimeUpdate
+        {
+            get => (bool)GetValue(EnableTimeUpdateProperty);
+            set => SetValue(EnableTimeUpdateProperty, value);
         }
 
         /// <summary> 标识 <see cref="Loop"/> 依赖属性。</summary> 
@@ -310,30 +258,30 @@ namespace SpaceCG.Media
         private static readonly DependencyPropertyKey DurationPropertyKey = DependencyProperty.RegisterReadOnly(nameof(Duration), typeof(TimeSpan), typeof(MEMediaElement), new PropertyMetadata(TimeSpan.Zero));
         /// <summary> <see cref="Duration"/> 的只读依赖属性标识 </summary>
         public static readonly DependencyProperty DurationProperty = DurationPropertyKey.DependencyProperty;
-        /// <summary> 媒体当前的播放位置。</summary>
+        /// <summary> 当前的媒体时长。</summary>
         public TimeSpan Duration
         {
             get => (TimeSpan)GetValue(DurationProperty);
             private set => SetValue(DurationPropertyKey, value);
         }
 
-        private static readonly DependencyPropertyKey FrameWidthPropertyKey = DependencyProperty.RegisterReadOnly(nameof(FrameWidth), typeof(int), typeof(MEMediaElement), new PropertyMetadata(0));
-        /// <summary> <see cref="FrameWidth"/> 的只读依赖属性标识 </summary>
-        public static readonly DependencyProperty FrameWidthProperty = FrameWidthPropertyKey.DependencyProperty;
+        private static readonly DependencyPropertyKey VideoWidthPropertyKey = DependencyProperty.RegisterReadOnly(nameof(VideoWidth), typeof(int), typeof(MEMediaElement), new PropertyMetadata(0));
+        /// <summary> <see cref="VideoWidth"/> 的只读依赖属性标识 </summary>
+        public static readonly DependencyProperty VideoWidthProperty = VideoWidthPropertyKey.DependencyProperty;
         /// <summary> 媒体 Video 流的帧宽。</summary>
-        public int FrameWidth
+        public int VideoWidth
         {
-            get => (int)GetValue(FrameWidthProperty);
-            private set => SetValue(FrameWidthPropertyKey, value);
+            get => (int)GetValue(VideoWidthProperty);
+            private set => SetValue(VideoWidthPropertyKey, value);
         }
-        private static readonly DependencyPropertyKey FrameHeightPropertyKey = DependencyProperty.RegisterReadOnly(nameof(FrameHeight), typeof(int), typeof(MEMediaElement), new PropertyMetadata(0));
-        /// <summary> <see cref="FrameHeight"/> 的只读依赖属性标识 </summary>
-        public static readonly DependencyProperty FrameHeightProperty = FrameHeightPropertyKey.DependencyProperty;
+        private static readonly DependencyPropertyKey VideoHeightPropertyKey = DependencyProperty.RegisterReadOnly(nameof(VideoHeight), typeof(int), typeof(MEMediaElement), new PropertyMetadata(0));
+        /// <summary> <see cref="VideoHeight"/> 的只读依赖属性标识 </summary>
+        public static readonly DependencyProperty VideoHeightProperty = VideoHeightPropertyKey.DependencyProperty;
         /// <summary> 媒体 Video 流的帧高。</summary>
-        public int FrameHeight
+        public int VideoHeight
         {
-            get => (int)GetValue(FrameHeightProperty);
-            private set => SetValue(FrameHeightPropertyKey, value);
+            get => (int)GetValue(VideoHeightProperty);
+            private set => SetValue(VideoHeightPropertyKey, value);
         }
         private static readonly DependencyPropertyKey FrameRatePropertyKey = DependencyProperty.RegisterReadOnly(nameof(FrameRate), typeof(double), typeof(MEMediaElement), new PropertyMetadata(0.0));
         /// <summary> <see cref="FrameRate"/> 的只读依赖属性标识 </summary>
@@ -346,33 +294,9 @@ namespace SpaceCG.Media
         }
         #endregion
 
-        #region 事件
-        /// <summary>媒体打开（首帧元数据就绪）后触发。</summary>
-        //public event EventHandler<EventArgs> MediaOpened;
-        /// <summary>播放结束（非循环）后触发。</summary>
-        //public event EventHandler<EventArgs> MediaEnded;
-        /// <summary>首帧成功送显后触发（每次打开仅一次）。</summary>
-        //public event EventHandler<EventArgs> MediaFirstFrame;
-        /// <summary>打开或解码失败后触发，参数携带导致失败的异常与错误描述。</summary>
-        //public event EventHandler<MediaFailedEventArgs> MediaFailed;
-
+        #region 事件        
+        /// <summary> MF.MediaEngine 回调事件时发生，该事在 UI 线程上处理。 </summary>
         public event EventHandler<MediaChangedEventArgs> MediaEventChanged;
-        #endregion
-
-        #region
-#if false
-        /// <summary> 适配器选择策略 </summary>
-        public AdapterSelector AdapterSelector
-        {
-            get => _adapterSelector;
-            set
-            {
-                if (value == null) throw new ArgumentNullException(nameof(value));
-                _adapterSelector = value;
-            }
-        }
-        private AdapterSelector _adapterSelector = AdapterSelectors.Default;
-#endif
         #endregion
 
         #region private
@@ -397,23 +321,24 @@ namespace SpaceCG.Media
         static MEMediaElement()
         {
             MediaManager.Startup();
-            Application.Current.Exit += (s, e) =>
+            if (Application.Current != null)
             {
-                MediaManager.Shutdown();
-            };
+                Application.Current.Exit += (s, e) =>
+                {
+                    MediaManager.Shutdown();
+                };
+            }
+            else
+            {
+                
+            }
         }
 
         /// <summary>
         /// 构造函数
         /// </summary>
         public MEMediaElement()
-        {
-            //if (DesignerProperties.GetIsInDesignMode(this))
-            {
-                //Source = MFExtensions.CreateDesignPlaceholder(nameof(MEElement));
-                //return;
-            }
-                        
+        {        
             Loaded += MEElement_Loaded;
             Unloaded += MEElement_Unloaded;
         }
@@ -422,7 +347,6 @@ namespace SpaceCG.Media
             Loaded -= MEElement_Loaded;
 
             OnMediaSourceChanged();
-            if (AutoPlay) Play();
         }
         private void MEElement_Unloaded(object sender, RoutedEventArgs e)
         {
@@ -446,6 +370,7 @@ namespace SpaceCG.Media
             }
         }
 
+        /// <summary> 在当前 UI 线程上执行指定的委托 </summary> 
         private void DispatcherInvoke(Action callback)
         {
             if (this.Dispatcher.CheckAccess())
@@ -492,8 +417,8 @@ namespace SpaceCG.Media
                 _d3dImage.Unlock();
             }
 
-            if (Source != _d3dImage)
-                Source = _d3dImage;
+            // 为考虑画面的无缝切换效果
+            if (Source != _d3dImage) Source = _d3dImage;
         }
 
         #region Device & MediaEngine & Texture
@@ -557,11 +482,11 @@ namespace SpaceCG.Media
         private void CreateTextures(int width, int height)
         {
             if (width <= 1 || height <= 1) 
-                throw new ArgumentOutOfRangeException("尺寸超出范围");
+                throw new ArgumentOutOfRangeException("size", "尺寸超出范围");
             if (_d3d9Device == null || _d3d9Device.IsDisposed)
-                throw new InvalidOperationException("请先初使化 MediaEngine");
+                throw new InvalidOperationException("请先初使化 D3D9Device");
             if (_d3d11Device == null || _d3d11Device.IsDisposed)
-                throw new InvalidOperationException("请先初使化 MediaEngine");
+                throw new InvalidOperationException("请先初使化 D3D11Device");
 
             if (_d3d11SharedTexture != null && !_d3d11SharedTexture.IsDisposed)
             {
@@ -617,7 +542,14 @@ namespace SpaceCG.Media
         /// <summary> 媒体源发生变化 </summary> 
         private void OnMediaSourceChanged()
         {
-            if (!File.Exists(MFSource)) return;
+            if (!File.Exists(MFSource))
+            {
+                if (DesignerProperties.GetIsInDesignMode(this))
+                {
+                    Source = MFExtensions.CreateDesignPlaceholder(nameof(MEMediaElement));
+                }
+                return;
+            }
 
             if (MFSource.IsImageExtension())
             {
@@ -632,9 +564,9 @@ namespace SpaceCG.Media
 
                 Source = LoadBitmap(MFSource);
 
-                FrameWidth = (int)Source.Width;
-                FrameHeight = (int)Source.Height;
-                //MediaFirstFrame?.Invoke(this, EventArgs.Empty);               
+                VideoWidth = (int)Source.Width;
+                VideoHeight = (int)Source.Height;
+
                 MediaEventChanged?.Invoke(this, new MediaChangedEventArgs(MediaEngineEvent.FirstFrameReady, 0, 0));
                 return;
             }
@@ -647,14 +579,16 @@ namespace SpaceCG.Media
 
             CreateD3DDevices(AdapterSelection.GetAdapterIndex());
 
-            //Source = _d3dImage;
             _mediaEngineEx.Source = MFSource;
-            _mediaEngineEx.Load();
             _mediaEngineEx.Loop = Loop;
             _mediaEngineEx.Volume = Volume;
             _mediaEngineEx.Muted = IsMuted;
             _mediaEngineEx.AutoPlay = AutoPlay;
             _mediaEngineEx.PlaybackRate = PlaybackRate;
+
+            _mediaEngineEx.Load();
+            _mediaEngineEx.EnableTimeUpdateTimer(new RawBool(EnableTimeUpdate)); // 启用/禁用时间更新计时器（影响 TimeUpdate 事件）
+            //_mediaEngineEx.EnableHorizontalMirrorMode(new RawBool(true));   // 启用/禁用视频水平镜像
 
             if (this.IsLoaded)
             {
@@ -665,7 +599,6 @@ namespace SpaceCG.Media
         /// <summary> 媒体引擎事件处理 </summary> 
         private void OnMediaEngineEvent(MediaEngineEvent mediaEvent, long param1, int param2)
         {
-            if (mediaEvent == MediaEngineEvent.TimeUpdate) return;
             Trace.WriteLine($"MediaEngine Event: {mediaEvent} {param1} {param2}  ThreadId:{Thread.CurrentThread.ManagedThreadId}");
 
             switch (mediaEvent)
@@ -678,10 +611,6 @@ namespace SpaceCG.Media
 
                 case MediaEngineEvent.Error:    // 发生错误 param1=MediaEngineErr 枚举值 param2=Result错误
                     Trace.TraceError($"MediaEngineEvent Error: param1={(MediaEngineErr)param1}({(int)param1}), param2=0x{param2:X8}");
-                    //if (MediaFailed == null) break;
-                    //var errorCode = (MediaEngineErr)param1;
-                    //if (errorCode == MediaEngineErr.Aborted || errorCode == MediaEngineErr.Noerror) break;
-                    //DispatcherInvoke(() => MediaFailed.Invoke(this, new MediaFailedEventArgs(errorCode, param2)));
                     break;
 
                 case MediaEngineEvent.Emptied:  // 切换到 NETWORK_EMPTY（Load() 或出错时）
@@ -695,27 +624,23 @@ namespace SpaceCG.Media
                     DispatcherInvoke(() => IsPaused = isPause);
                     break;
 
-                case MediaEngineEvent.LoadedMetadata:   // 已加载足够数据，可确定时长与尺寸
-                    var rawTrue = new RawBool(true);
-                    var frameRate = _mediaEngineEx.GetStreamFrameRate();
-
-                    var hasVideo = _mediaEngineEx.HasVideo() == rawTrue;
-                    var hasAudio = _mediaEngineEx.HasAudio() == rawTrue;
-
+                case MediaEngineEvent.LoadedMetadata:   // 已加载足够数据，可确定时长与尺寸                    
                     try
                     {
+                        var rawTrue = new RawBool(true);
+                        var hasVideo = _mediaEngineEx.HasVideo() == rawTrue;
+                        var hasAudio = _mediaEngineEx.HasAudio() == rawTrue;
+                        var frameRate = _mediaEngineEx.GetStreamFrameRate();
                         _mediaEngineEx.GetNativeVideoSize(out int width, out int height);
                         DispatcherInvoke(() =>
                         {
                             HasAudio = hasAudio;
                             HasVideo = hasVideo;
 
-                            FrameWidth = width;
-                            FrameHeight = height;
+                            VideoWidth = width;
+                            VideoHeight = height;
 
                             FrameRate = frameRate;
-
-                            //MediaOpened?.Invoke(this, EventArgs.Empty);
                         });
                     }
                     catch (Exception ex)
@@ -733,13 +658,10 @@ namespace SpaceCG.Media
                     {
                         IsPaused = true;
                         CurrentTime = TimeSpan.Zero;
-                        //MediaEnded?.Invoke(this, EventArgs.Empty);
                     });
                     break;
 
                 case MediaEngineEvent.FirstFrameReady:  // 首帧就绪，可呈现
-                    //if (MediaFirstFrame != null)
-                    //    DispatcherInvoke(() => MediaFirstFrame.Invoke(this, EventArgs.Empty));
                     break;
 
                 case MediaEngineEvent.DurationChange:
@@ -796,9 +718,10 @@ namespace SpaceCG.Media
                 {
                     engine.OnVideoStreamTick(out pts);
                 }
-                catch (SharpDXException ex)
+                catch (SharpDXException)
                 {
-                    Trace.TraceWarning($"{nameof(MEMediaElement)} OnVideoStreamTick Exception:{ex.GetType().Name} Result:{ex.ResultCode} Message:{ex.Message} {ex}");
+                    // 无新帧（MF_E_NO_SAMPLE）属正常，静默等待即可
+                    if (!engine.HasVideo()) break;
                     cancellationToken.WaitHandle.WaitOne(FrameIntervalMs);
                     continue;
                 }
@@ -808,20 +731,20 @@ namespace SpaceCG.Media
                     continue;
                 }
                 lastPts = pts;
-                Trace.WriteLine($"Pts:{pts}");
+                //Trace.WriteLine($"Pts:{pts}");
                 #endregion
 
                 #region 创建纹理，让其尽量达到无缝显示
                 try
                 {
-                    _mediaEngineEx.GetNativeVideoSize(out width, out height);
+                    engine.GetNativeVideoSize(out width, out height);
                     if (width <= 1 || height <= 1)
                     {
                         Trace.TraceWarning($"{nameof(MEMediaElement)} GetNativeVideoSize {width}x{height}");
                         cancellationToken.WaitHandle.WaitOne(16);
                         continue;
                     }
-                    if (_d3d11SharedTexture == null || _d3d11SharedTexture.IsDisposed || width != lastWidth || height != lastWidth)
+                    if (_d3d11SharedTexture == null || _d3d11SharedTexture.IsDisposed || width != lastWidth || height != lastHeight)
                     {
                         lastWidth = width;
                         lastHeight = height;
@@ -945,7 +868,7 @@ namespace SpaceCG.Media
             var group = new DrawingGroup();
             using (var dc = group.Open())
             {
-                dc.DrawRectangle(new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x2B, 0x2B, 0x2B)), null, new Rect(0, 0, 320, 180));
+                dc.DrawRectangle(new SolidColorBrush(System.Windows.Media.Color.FromArgb(0xA0, 0x1B, 0x1B, 0x1B)), null, new Rect(0, 0, 320, 180));
 
                 var triangle = new StreamGeometry();
                 using (var g = triangle.Open())
@@ -957,13 +880,18 @@ namespace SpaceCG.Media
                 triangle.Freeze();
                 dc.DrawGeometry(new SolidColorBrush(Colors.LightGray), null, triangle);
 
-                var formattedText = new FormattedText(text, System.Globalization.CultureInfo.CurrentCulture, FlowDirection.LeftToRight, new Typeface("Segoe UI"), 14, Brushes.Gray, 1.0);
+                var formattedText = new FormattedText(text, System.Globalization.CultureInfo.CurrentCulture, FlowDirection.LeftToRight, new Typeface("Segoe UI"), 14, Brushes.GreenYellow, 1.0);
                 dc.DrawText(formattedText, new System.Windows.Point(12, 150));
             }
             group.Freeze();
             return new DrawingImage(group);
         }
 
+        /// <summary>
+        /// 跟据适配器选择模式，获取适配器索引。
+        /// </summary>
+        /// <param name="mode"></param>
+        /// <returns></returns>
         public static int GetAdapterIndex(this AdapterSelectionMode mode)
         {
             var _direct3DEx = DxResourceExtensions._direct3DEx;
@@ -1002,6 +930,11 @@ namespace SpaceCG.Media
             }
         }
 
+        /// <summary>
+        /// 获取流的帧率。
+        /// </summary>
+        /// <param name="engine"></param>
+        /// <returns></returns>
         public static double GetStreamFrameRate(this MediaEngineEx engine)
         {
             var count = engine.NumberOfStreams;
@@ -1088,6 +1021,7 @@ namespace SpaceCG.Media
 
             return false;
         }
+
         /// <summary>
         /// 判断文件名（或路径）的扩展名是否为常见音频频格式。
         /// <para>扩展名比较忽略大小写，支持：mp3, wav。</para>
