@@ -8,6 +8,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Media;
 using NModbus;
 using NModbus.Serial;
 using SharpDX.Direct3D11;
@@ -140,10 +141,12 @@ namespace SDX.MF
                 case Key.Z:
                     //meElement.Test();
                     meElement.MFSource = new Uri("D:\\Videos\\TestVideo\\1080P_Test2.mp4");
+
                     break;
 
                 case Key.X:
-                    meElement.MFSource = new Uri("D:\\Videos\\TestVideo\\[4KH265] AOA_Miniskirt.mp4");
+                    //meElement.MFSource = new Uri("D:\\Videos\\TestVideo\\[4KH265] AOA_Miniskirt.mp4");
+                    meElement.MFSource = new Uri("D:\\Videos\\TestVideo\\1欣旺达尾厅欣向未来-0607-H265(5W码率).mp4");
                     break;
 
                 case Key.Space:
@@ -165,6 +168,11 @@ namespace SDX.MF
 
                 case Key.W:
                     meElement.PlaybackRate = 1.0;
+                    break;
+
+                case Key.Y:
+                    meElement.Test();
+                    //meElement.RenderColor(Color.FromArgb(0x70, 0x00, 0xFF, 0x00));
                     break;
             }
         }

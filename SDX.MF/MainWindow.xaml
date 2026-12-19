@@ -13,7 +13,8 @@
         <sp:MFPlayer Margin="30" MediaSource="D:\Videos\TestVideo\video\loop\1_1.mp4" />
         C:\Users\Public\Music\281089.mp3
         -->
-        <sp:MEMediaElement Name="meElement" MFSource="D:\Videos\TestVideo\images\test_8192.jpg" AdapterSelection="Intel" AutoPlay="True"   />
+        <TextBlock Text="Hello World" FontSize="32" HorizontalAlignment="Center" VerticalAlignment="Center" />
+        <sp:MEMediaElement Name="meElement" MFSource="C:\Users\Public\Music\281089.mp3" AdapterSelection="Intel" AutoPlay="True"   />
 
         <StackPanel Orientation="Vertical" Margin="0" HorizontalAlignment="Left">
             <StackPanel.Resources>
