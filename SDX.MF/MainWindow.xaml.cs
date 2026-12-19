@@ -131,19 +131,19 @@ namespace SDX.MF
 
                 case Key.A:
                     //meElement.Test();
-                    meElement.MFSource = ("D:\\Videos\\TestVideo\\video\\loop\\2_1.mp4");
+                    meElement.MFSource = new Uri("D:\\Videos\\TestVideo\\video\\loop\\2_1.mp4");
                     break;
                 case Key.S:
                     //meElement.Test();
-                    meElement.MFSource = ("D:\\Videos\\TestVideo\\video\\loop\\3_1.mp4");
+                    meElement.MFSource = new Uri("D:\\Videos\\TestVideo\\video\\loop\\3_1.mp4");
                     break;
                 case Key.Z:
                     //meElement.Test();
-                    meElement.MFSource = ("D:\\Videos\\TestVideo\\1080P_Test2.mp4");
+                    meElement.MFSource = new Uri("D:\\Videos\\TestVideo\\1080P_Test2.mp4");
                     break;
 
                 case Key.X:
-                    meElement.MFSource = ("D:\\Videos\\TestVideo\\[4KH265] AOA_Miniskirt.mp4");
+                    meElement.MFSource = new Uri("D:\\Videos\\TestVideo\\[4KH265] AOA_Miniskirt.mp4");
                     break;
 
                 case Key.Space:
