@@ -130,23 +130,38 @@ namespace SDX.MF
                     StartExample12();
                     break;
 
-                case Key.A:
+                case Key.NumPad0:
                     //meElement.Test();
+                    meElement.RenderColor(Colors.Green);
+                    break;
+                case Key.NumPad1:
                     meElement.MFSource = new Uri("D:\\Videos\\TestVideo\\video\\loop\\2_1.mp4");
                     break;
-                case Key.S:
-                    //meElement.Test();
-                    meElement.MFSource = new Uri("D:\\Videos\\TestVideo\\video\\loop\\3_1.mp4");
+                case Key.NumPad2:
+                    meElement.MFSource = new Uri("D:\\Videos\\TestVideo\\Brain.mov");
+                    //meElement.MFSource = new Uri("D:\\Videos\\TestVideo\\video\\loop\\3_1.mp4");
                     break;
-                case Key.Z:
-                    //meElement.Test();
+                case Key.NumPad3:
+                    //meElement.MFSource = new Uri("D:\\Videos\\TestVideo\\1080P_Test2.mp4");                
                     meElement.MFSource = new Uri("D:\\Videos\\TestVideo\\1080P_Test2.mp4");
-
                     break;
-
-                case Key.X:
-                    //meElement.MFSource = new Uri("D:\\Videos\\TestVideo\\[4KH265] AOA_Miniskirt.mp4");
-                    meElement.MFSource = new Uri("D:\\Videos\\TestVideo\\1欣旺达尾厅欣向未来-0607-H265(5W码率).mp4");
+                case Key.NumPad4:
+                    meElement.MFSource = new Uri("D:\\Pictures\\Resources\\zh-CN.jpg\\0.Page_Content_CN.jpg");
+                    break;
+                case Key.NumPad5:
+                    meElement.MFSource = new Uri("D:\\Videos\\TestVideo\\images\\test_8192.jpg");
+                    break;
+                case Key.NumPad6:
+                    meElement.MFSource = new Uri("D:\\Videos\\TestVideo\\images\\拼图.png");
+                    break;
+                case Key.NumPad7:
+                    meElement.MFSource = new Uri("C:\\Users\\Public\\Music\\281089.mp3");
+                    break;
+                case Key.NumPad8:
+                    meElement.MFSource = new Uri("C:\\Users\\Public\\Music\\281116.mp3");
+                    break;
+                case Key.NumPad9:
+                    meElement.MFSource = new Uri("C:\\Users\\Public\\Music\\3600801.wav");
                     break;
 
                 case Key.Space:
@@ -171,8 +186,15 @@ namespace SDX.MF
                     break;
 
                 case Key.Y:
-                    meElement.Test();
+                    //meElement.Test();
                     //meElement.RenderColor(Color.FromArgb(0x70, 0x00, 0xFF, 0x00));
+                    break;
+
+                case Key.Right:
+                    //meElement.FrameStep(true);
+                    break;
+                case Key.Left:
+                    //meElement.FrameStep(false);
                     break;
             }
         }

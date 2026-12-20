@@ -14,8 +14,8 @@ using System.ComponentModel;
 using SpaceCG.Extensions;
 using System.Diagnostics;
 using System.Windows.Media.Imaging;
-using SharpDX;
 using SharpDX.Mathematics.Interop;
+using SharpDX.Win32;
 
 // 注意这个类是要手写的，主要解决优化的问题
 namespace SpaceCG.Media
@@ -23,6 +23,60 @@ namespace SpaceCG.Media
     /// <summary> Media Engine Event Args  </summary>
     public sealed class MediaChangedEventArgs : EventArgs
     {
+        /// <summary>错误码 -> 简述（Error 事件的 param1）。</summary>
+        public static readonly IReadOnlyDictionary<MediaEngineErr, string> ErrorDescriptions = new Dictionary<MediaEngineErr, string>
+        {
+            { MediaEngineErr.Noerror,            "无错误" },
+            { MediaEngineErr.Aborted,            "用户请求中止（获取媒体被取消）" },
+            { MediaEngineErr.Network,            "网络错误（获取媒体资源时）" },
+            { MediaEngineErr.Decode,             "解码错误（解码媒体资源时）" },
+            { MediaEngineErr.SourceNotSupported, "不支持该媒体源" },
+            { MediaEngineErr.Encrypted,          "加密/受保护内容错误（Win8.1+）" },
+        };
+
+        /// <summary>事件码 -> 简述。param1/param2 只在有实用信息时保留。</summary>
+        public static readonly IReadOnlyDictionary<MediaEngineEvent, string> EventDescriptions = new Dictionary<MediaEngineEvent, string>
+        {
+            { MediaEngineEvent.LoadStart,          "开始加载媒体源" },
+            { MediaEngineEvent.Progress,           "正在加载媒体源（进度）" },
+            { MediaEngineEvent.Suspend,            "加载操作被挂起" },
+            { MediaEngineEvent.Abort,              "加载操作被取消" },
+            { MediaEngineEvent.Error,              "错误(param1=MediaEngineErr类型; param2=HRESULT错误码或0)" },
+            { MediaEngineEvent.Emptied,            "切换到 NETWORK_EMPTY（Load时或Load出错）" },
+            { MediaEngineEvent.Stalled,            "加载停滞，等待数据" },
+            { MediaEngineEvent.Play,               "正在切换到播放状态" },
+            { MediaEngineEvent.Pause,              "已暂停" },
+            { MediaEngineEvent.LoadedMetadata,     "已载入足够数据，可得时长与尺寸" },
+            { MediaEngineEvent.LoadedData,         "已载入足够数据，可渲染内容（如首帧）" },
+            { MediaEngineEvent.Waiting,            "下一帧不可用，播放等待（缓冲中）" },
+            { MediaEngineEvent.Playing,            "已开始播放" },
+            { MediaEngineEvent.CanPlay,            "可播放，但可能需停下缓冲" },
+            { MediaEngineEvent.CanPlayThrough,     "可播放到结束，无需缓冲" },
+            { MediaEngineEvent.Seeking,            "开始跳转到新位置" },
+            { MediaEngineEvent.Seeked,             "已跳转到新位置" },
+            { MediaEngineEvent.TimeUpdate,         "播放位置发生变化" },
+            { MediaEngineEvent.Ended,              "播放到末尾（循环时不触发）" },
+            { MediaEngineEvent.RateChange,         "播放速率改变" },
+            { MediaEngineEvent.DurationChange,     "媒体时长改变" },
+            { MediaEngineEvent.VolumeChange,       "音量改变" },
+            { MediaEngineEvent.FormatChange,       "输出格式改变(param1: 0=视频/1=音频; param2=0)" },
+            { MediaEngineEvent.PurgeQueuedEvents,  "已清空队列中待处理事件" },
+            { MediaEngineEvent.TimelineMarker,     "播放位置到达时间线标记点" },
+            { MediaEngineEvent.BalanceChange,      "音频左右声道平衡改变" },
+            { MediaEngineEvent.DownloadComplete,   "媒体源数据下载完成" },
+            { MediaEngineEvent.BufferingStarted,   "开始缓冲数据" },
+            { MediaEngineEvent.BufferingEnded,     "缓冲结束" },
+            { MediaEngineEvent.FrameStepCompleted, "逐帧(FrameStep)操作完成" },
+            { MediaEngineEvent.NotifyStableState,  "加载算法等待启动(param1=可等待事件句柄,需SetEvent; 仅WAITFORSTABLE_STATE时)" },
+            { MediaEngineEvent.FirstFrameReady,    "首帧已就绪，可渲染" },
+            { MediaEngineEvent.Trackschange,       "轨道新增或移除（Win8.1+）" },
+            { MediaEngineEvent.OpmInformation,     "OPM输出保护有新信息（Win8.1+）" },
+            { MediaEngineEvent.ResourceLost,       "某组件流失败（仅当其他流正常时才触发）" },
+            { MediaEngineEvent.DelayloadeventChanged, "延迟加载事件改变（无官方文档）" },
+            { MediaEngineEvent.StreamRenderingerror,  "某组件流渲染失败（仅当其他流正常时才触发）" },
+            { MediaEngineEvent.SupportedRateSChanged, "支持播放速率集合改变（无官方文档）" },
+        };
+
         /// <summary> Media Event Type  </summary>
         /// <remarks>
         /// <para><see cref="MediaEngineEvent.Error"/> 事件类型时，Param1: <see cref="MediaEngineErr"/> 枚举值，Param2: Result 错误码</para>
@@ -69,66 +123,12 @@ namespace SpaceCG.Media
                 return $"{nameof(MediaChangedEventArgs)} EventType:{EventType}({(int)EventType}) Param1:{Param1} Param2:{Param2} Description:{Description}";
             return $"{nameof(MediaChangedEventArgs)} EventType:{EventType}({(int)EventType}) ErrorCode:{(MediaEngineErr)Param1}({Param1}) Param2:{Param2}  Description:{Description}";
         }
-
-        /// <summary>事件码 -> 简述。param1/param2 只在有实用信息时保留。</summary>
-        public static readonly IReadOnlyDictionary<MediaEngineEvent, string> EventDescriptions = new Dictionary<MediaEngineEvent, string>
-        {
-            { MediaEngineEvent.LoadStart,          "开始加载媒体源" },
-            { MediaEngineEvent.Progress,           "正在加载媒体源（进度）" },
-            { MediaEngineEvent.Suspend,            "加载操作被挂起" },
-            { MediaEngineEvent.Abort,              "加载操作被取消" },
-            { MediaEngineEvent.Error,              "错误(param1=MediaEngineErr类型; param2=HRESULT错误码或0)" },
-            { MediaEngineEvent.Emptied,            "切换到 NETWORK_EMPTY（Load时或Load出错）" },
-            { MediaEngineEvent.Stalled,            "加载停滞，等待数据" },
-            { MediaEngineEvent.Play,               "正在切换到播放状态" },
-            { MediaEngineEvent.Pause,              "已暂停" },
-            { MediaEngineEvent.LoadedMetadata,     "已载入足够数据，可得时长与尺寸" },
-            { MediaEngineEvent.LoadedData,         "已载入足够数据，可渲染内容（如首帧）" },
-            { MediaEngineEvent.Waiting,            "下一帧不可用，播放等待（缓冲中）" },
-            { MediaEngineEvent.Playing,            "已开始播放" },
-            { MediaEngineEvent.CanPlay,            "可播放，但可能需停下缓冲" },
-            { MediaEngineEvent.CanPlayThrough,     "可播放到结束，无需缓冲" },
-            { MediaEngineEvent.Seeking,            "开始跳转到新位置" },
-            { MediaEngineEvent.Seeked,             "已跳转到新位置" },
-            { MediaEngineEvent.TimeUpdate,         "播放位置发生变化" },
-            { MediaEngineEvent.Ended,              "播放到末尾（循环时不触发）" },
-            { MediaEngineEvent.RateChange,         "播放速率改变" },
-            { MediaEngineEvent.DurationChange,     "媒体时长改变" },
-            { MediaEngineEvent.VolumeChange,       "音量改变" },
-            { MediaEngineEvent.FormatChange,       "输出格式改变(param1: 0=视频/1=音频; param2=0)" },
-            { MediaEngineEvent.PurgeQueuedEvents,  "已清空队列中待处理事件" },
-            { MediaEngineEvent.TimelineMarker,     "播放位置到达时间线标记点" },
-            { MediaEngineEvent.BalanceChange,      "音频左右声道平衡改变" },
-            { MediaEngineEvent.DownloadComplete,   "媒体源数据下载完成" },
-            { MediaEngineEvent.BufferingStarted,   "开始缓冲数据" },
-            { MediaEngineEvent.BufferingEnded,     "缓冲结束" },
-            { MediaEngineEvent.FrameStepCompleted, "逐帧(FrameStep)操作完成" },
-            { MediaEngineEvent.NotifyStableState,  "加载算法等待启动(param1=可等待事件句柄,需SetEvent; 仅WAITFORSTABLE_STATE时)" },
-            { MediaEngineEvent.FirstFrameReady,    "首帧已就绪，可渲染" },
-            { MediaEngineEvent.Trackschange,       "轨道新增或移除（Win8.1+）" },
-            { MediaEngineEvent.OpmInformation,     "OPM输出保护有新信息（Win8.1+）" },
-            { MediaEngineEvent.ResourceLost,       "某组件流失败（仅当其他流正常时才触发）" },
-            { MediaEngineEvent.DelayloadeventChanged, "延迟加载事件改变（无官方文档）" },
-            { MediaEngineEvent.StreamRenderingerror,  "某组件流渲染失败（仅当其他流正常时才触发）" },
-            { MediaEngineEvent.SupportedRateSChanged, "支持播放速率集合改变（无官方文档）" },
-        };
-
-        /// <summary>错误码 -> 简述（Error 事件的 param1）。</summary>
-        public static readonly IReadOnlyDictionary<MediaEngineErr, string> ErrorDescriptions = new Dictionary<MediaEngineErr, string>
-        {
-            { MediaEngineErr.Noerror,            "无错误" },
-            { MediaEngineErr.Aborted,            "用户请求中止（获取媒体被取消）" },
-            { MediaEngineErr.Network,            "网络错误（获取媒体资源时）" },
-            { MediaEngineErr.Decode,             "解码错误（解码媒体资源时）" },
-            { MediaEngineErr.SourceNotSupported, "不支持该媒体源" },
-            { MediaEngineErr.Encrypted,          "加密/受保护内容错误（Win8.1+）" },
-        };
     }
 
-    /// <summary> 适配器选择模式，用于 XAML 中指定 D3D 适配器选择策略。 </summary>
+    /// <summary> 适配器选择模式，指定 D3D 适配器选择策略。 </summary>
     public enum AdapterSelectionMode
     {
-        /// <summary> 固定使用适配器 0。 </summary>
+        /// <summary> 固定使用默认适配器 0。 </summary>
         Default,
 
         /// <summary> 按 NVIDIA → AMD → Intel 的优先级自动选择。 </summary>
@@ -145,27 +145,28 @@ namespace SpaceCG.Media
     }
 
     /// <summary>
-    /// 基于 Windows 系统 SharpDX.MediaFoundation.<see cref="SharpDX.MediaFoundation.MediaEngine"/>（帧服务器模式）的自包含视频播放控件。
+    /// 基于 Windows 系统 SharpDX.MediaFoundation.<see cref="SharpDX.MediaFoundation.MediaEngine"/>（帧服务器模式）的多媒体播放控件。
+    /// <para>支持媒体：音频、图片、视频（有些解码不支持，例如 MOV 在 Windows 下默认不支持）</para>
     /// <para>渲染实现：MediaEngine → BGRA8 共享纹理 → D3D9Ex A8R8G8B8 RenderTarget → D3DImage 上屏链路内联。</para>
-    /// <para>支持媒体：音频、图片、视频(MOV不支持解码)</para>
     /// </summary>
     /// <remarks>
-    /// <para>整体目标是：达到快速显示、快速切换源，减少 UI 交互闪屏或是视觉上切换过程慢</para>
-    /// <para>存在的已知问题：如果是自动播放，则会出现 Load() 和渲染线程同时启动，但 Load() 是异步的，如果是音频文件，那这里的渲染线程还在？？？</para>
-    /// <para>注意：释放纹理时渲染后的画面不会消失，但设置 <see cref="D3DImage"/> 后台缓冲区为 <see cref="IntPtr.Zero"/> 时，画面地消失。</para>
+    /// <para>整体目标是：达到快速显示、快速切换源，减少 UI 交互闪屏或是视觉上切换过程慢；渲染线程生命周期与源切换解耦，渲染线程可复用。</para>
+    /// <para>注意：释放纹理时渲染后的画面不会消失，但设置 <see cref="D3DImage"/> 后台缓冲区为 <see cref="IntPtr.Zero"/> 时，画面就会消失。</para>
     /// </remarks>
     public sealed class MEMediaElement : Image
     {
-        #region 依赖属性
+        #region DependencyProperty 依赖属性
+        #region DependencyProperty.Register
         /// <summary> 标识 <see cref="MFSource"/> 依赖属性。</summary>
         public static readonly DependencyProperty MFSourceProperty = DependencyProperty.Register(nameof(MFSource), typeof(Uri), typeof(MEMediaElement), new PropertyMetadata(null, (d, e) =>
         {
-            var element = (MEMediaElement)d;
-            // 设计模式下走 Loaded 预览，修改 MFSource 不要预览
-            if (element.IsLoaded && !DesignerProperties.GetIsInDesignMode(element))
+            var mediaElement = (MEMediaElement)d;
+            if (DesignerProperties.GetIsInDesignMode(mediaElement))
             {
-                element.OpenMediaSource();
+                mediaElement.DesignPreview();
+                return;
             }
+            if (mediaElement.IsLoaded) mediaElement.OpenMediaSource();
         }));
         /// <summary> 媒体文件路径、URL 或图片 路径。</summary>
         public Uri MFSource
@@ -175,12 +176,12 @@ namespace SpaceCG.Media
         }
 
         /// <summary> 标识 <see cref="AutoPlay"/> 依赖属性。</summary> 
-        public static readonly DependencyProperty AutoPlayProperty = DependencyProperty.Register(nameof(AutoPlay), typeof(bool), typeof(MEMediaElement), new PropertyMetadata(true, (d, e)=>
+        public static readonly DependencyProperty AutoPlayProperty = DependencyProperty.Register(nameof(AutoPlay), typeof(bool), typeof(MEMediaElement), new PropertyMetadata(true, (d, e) =>
         {
-            var element = (MEMediaElement)d; 
-            var mediaEngineEx = element._mediaEngineEx; 
-            if (mediaEngineEx != null && !mediaEngineEx.IsDisposed) 
-                mediaEngineEx.AutoPlay = (bool)e.NewValue; 
+            var element = (MEMediaElement)d;
+            var mediaEngineEx = element._mediaEngineEx;
+            if (mediaEngineEx != null && !mediaEngineEx.IsDisposed)
+                mediaEngineEx.AutoPlay = (bool)e.NewValue;
         }));
         /// <summary> 加载后是否自动播放，默认为 true。</summary>
         public bool AutoPlay
@@ -188,22 +189,6 @@ namespace SpaceCG.Media
             get => (bool)GetValue(AutoPlayProperty);
             set => SetValue(AutoPlayProperty, value);
         }
-
-        /// <summary> 标识 <see cref="EnableTimeUpdate"/> 依赖属性。</summary> 
-        public static readonly DependencyProperty EnableTimeUpdateProperty = DependencyProperty.Register(nameof(EnableTimeUpdate), typeof(bool), typeof(MEMediaElement), new PropertyMetadata(false, (d, e) =>
-        {
-            var element = (MEMediaElement)d;
-            var mediaEngineEx = element._mediaEngineEx;
-            if (mediaEngineEx != null && !mediaEngineEx.IsDisposed)
-                mediaEngineEx.EnableTimeUpdateTimer(new RawBool((bool)e.NewValue));
-        }));
-        /// <summary> 是否开启 <see cref="MediaEngineEvent.TimeUpdate"/> 事件，默认为 false。</summary>
-        public bool EnableTimeUpdate
-        {
-            get => (bool)GetValue(EnableTimeUpdateProperty);
-            set => SetValue(EnableTimeUpdateProperty, value);
-        }
-
         /// <summary> 标识 <see cref="Loop"/> 依赖属性。</summary> 
         public static readonly DependencyProperty LoopProperty = DependencyProperty.Register(nameof(Loop), typeof(bool), typeof(MEMediaElement), new PropertyMetadata(true, (d, e) =>
         {
@@ -218,9 +203,8 @@ namespace SpaceCG.Media
             get => (bool)GetValue(LoopProperty);
             set => SetValue(LoopProperty, value);
         }
-
         /// <summary> 标识 <see cref="Muted"/> 依赖属性。</summary> 
-        public static readonly DependencyProperty MutedProperty = DependencyProperty.Register(nameof(Muted), typeof(bool), typeof(MEMediaElement), new PropertyMetadata(false, (d, e)=>
+        public static readonly DependencyProperty MutedProperty = DependencyProperty.Register(nameof(Muted), typeof(bool), typeof(MEMediaElement), new PropertyMetadata(false, (d, e) =>
         {
             var element = (MEMediaElement)d;
             var mediaEngineEx = element._mediaEngineEx;
@@ -248,7 +232,6 @@ namespace SpaceCG.Media
             get => (double)GetValue(VolumeProperty);
             set => SetValue(VolumeProperty, value);
         }
-
         /// <summary> 标识 <see cref="PlaybackRate"/> 依赖属性。</summary> 
         public static readonly DependencyProperty PlaybackRateProperty = DependencyProperty.Register(nameof(PlaybackRate), typeof(double), typeof(MEMediaElement), new PropertyMetadata(1.0, (d, e) =>
         {
@@ -263,6 +246,60 @@ namespace SpaceCG.Media
             get => (double)GetValue(PlaybackRateProperty);
             set => SetValue(PlaybackRateProperty, value);
         }
+        /// <summary> 标识 <see cref="Balance"/> 依赖属性。</summary> 
+        public static readonly DependencyProperty BalanceProperty = DependencyProperty.Register(nameof(Balance), typeof(double), typeof(MEMediaElement), new PropertyMetadata(0.0, (d, e) =>
+        {
+            var element = (MEMediaElement)d;
+            var mediaEngineEx = element._mediaEngineEx;
+            if (mediaEngineEx != null && !mediaEngineEx.IsDisposed)
+                mediaEngineEx.Balance = (double)e.NewValue;
+        }, (d, bv) => Math.Max(-1.0, Math.Min(1.0, (double)bv))));
+        /// <summary> 左右声道平衡。-1 左满右静，1 右满左静，0 均衡（默认）。</summary>
+        public double Balance
+        {
+            get => (double)GetValue(BalanceProperty);
+            set => SetValue(BalanceProperty, value);
+        }
+        /// <summary> 标识 <see cref="TimelineMarkerTimer"/> 依赖属性。</summary> 
+        public static readonly DependencyProperty TimelineMarkerTimerProperty = DependencyProperty.Register(nameof(TimelineMarkerTimer), typeof(double), typeof(MEMediaElement), new PropertyMetadata(double.NaN, (d, e) =>
+        {
+            var element = (MEMediaElement)d;
+            var mediaEngineEx = element._mediaEngineEx;
+            if (mediaEngineEx != null && !mediaEngineEx.IsDisposed && element.Duration.TotalSeconds > 0)
+                mediaEngineEx.TimelineMarkerTimer = (double)e.NewValue;
+        }));
+        /// <summary> 
+        /// 下一个时间线标记的触发时间(秒)，无标记时 <see cref="double.NaN"/>。
+        /// <para>设定标记发 <see cref="MediaEngineEvent.TimelineMarker"/> 事件；再次设置会取消上一个未触发标记，seek 越过标记点则不触发。</para>
+        /// </summary>
+        public double TimelineMarkerTimer
+        {
+            get => (double)GetValue(TimelineMarkerTimerProperty);
+            set => SetValue(TimelineMarkerTimerProperty, value);
+        }
+
+        /// <summary> 标识 <see cref="RealTimeMode"/> 依赖属性。</summary> 
+        public static readonly DependencyProperty RealTimeModeProperty = DependencyProperty.Register(nameof(RealTimeMode), typeof(bool), typeof(MEMediaElement), new PropertyMetadata(false));
+        /// <summary> 设置媒体引擎为实时模式，主要用于网络实时渲染，下一次设置 <see cref="MFSource"/> 时生效。</summary>
+        public bool RealTimeMode
+        {
+            get => (bool)GetValue(RealTimeModeProperty);
+            set => SetValue(RealTimeModeProperty, value);
+        }
+        /// <summary> 标识 <see cref="EnableTimeUpdate"/> 依赖属性。</summary> 
+        public static readonly DependencyProperty EnableTimeUpdateProperty = DependencyProperty.Register(nameof(EnableTimeUpdate), typeof(bool), typeof(MEMediaElement), new PropertyMetadata(false, (d, e) =>
+        {
+            var element = (MEMediaElement)d;
+            var mediaEngineEx = element._mediaEngineEx;
+            if (mediaEngineEx != null && !mediaEngineEx.IsDisposed)
+                mediaEngineEx.EnableTimeUpdateTimer(new RawBool((bool)e.NewValue));
+        }));
+        /// <summary> 是否开启 <see cref="MediaEngineEvent.TimeUpdate"/> 事件，默认为 false。</summary>
+        public bool EnableTimeUpdate
+        {
+            get => (bool)GetValue(EnableTimeUpdateProperty);
+            set => SetValue(EnableTimeUpdateProperty, value);
+        }
 
         /// <summary> 标识 <see cref="AdapterSelection"/> 依赖属性。 </summary>
         public static readonly DependencyProperty AdapterSelectionProperty = DependencyProperty.Register(nameof(AdapterSelection), typeof(AdapterSelectionMode), typeof(MEMediaElement), new PropertyMetadata(AdapterSelectionMode.Default));
@@ -272,8 +309,19 @@ namespace SpaceCG.Media
             get => (AdapterSelectionMode)GetValue(AdapterSelectionProperty);
             set => SetValue(AdapterSelectionProperty, value);
         }
+        #endregion
 
-        private static readonly DependencyPropertyKey IsPausedPropertyKey = DependencyProperty.RegisterReadOnly(nameof(IsPaused), typeof(bool), typeof(MEMediaElement), new PropertyMetadata(false));
+        #region DependencyProperty.RegisterReadOnly
+        private static readonly DependencyPropertyKey IsEndedPropertyKey = DependencyProperty.RegisterReadOnly(nameof(IsEnded), typeof(bool), typeof(MEMediaElement), new PropertyMetadata(true));
+        /// <summary> <see cref="IsEnded"/> 的只读依赖属性标识 </summary>
+        public static readonly DependencyProperty IsEndedProperty = IsEndedPropertyKey.DependencyProperty;
+        /// <summary> 媒体播放是否已到末尾。</summary>
+        public bool IsEnded
+        {
+            get => (bool)GetValue(IsEndedProperty);
+            private set => SetValue(IsEndedPropertyKey, value);
+        }
+        private static readonly DependencyPropertyKey IsPausedPropertyKey = DependencyProperty.RegisterReadOnly(nameof(IsPaused), typeof(bool), typeof(MEMediaElement), new PropertyMetadata(true));
         /// <summary> <see cref="IsPaused"/> 的只读依赖属性标识 </summary>
         public static readonly DependencyProperty IsPausedProperty = IsPausedPropertyKey.DependencyProperty;
         /// <summary> 媒体是否已暂停。</summary>
@@ -282,7 +330,6 @@ namespace SpaceCG.Media
             get => (bool)GetValue(IsPausedProperty);
             private set => SetValue(IsPausedPropertyKey, value);
         }
-
         private static readonly DependencyPropertyKey IsPlayingPropertyKey = DependencyProperty.RegisterReadOnly(nameof(IsPlaying), typeof(bool), typeof(MEMediaElement), new PropertyMetadata(false));
         /// <summary> <see cref="IsPlaying"/> 的只读依赖属性标识 </summary>
         public static readonly DependencyProperty IsPlayingProperty = IsPlayingPropertyKey.DependencyProperty;
@@ -321,7 +368,6 @@ namespace SpaceCG.Media
             get => (TimeSpan)GetValue(CurrentTimeProperty);
             private set => SetValue(CurrentTimePropertyKey, value);
         }
-
         private static readonly DependencyPropertyKey DurationPropertyKey = DependencyProperty.RegisterReadOnly(nameof(Duration), typeof(TimeSpan), typeof(MEMediaElement), new PropertyMetadata(TimeSpan.Zero));
         /// <summary> <see cref="Duration"/> 的只读依赖属性标识 </summary>
         public static readonly DependencyProperty DurationProperty = DurationPropertyKey.DependencyProperty;
@@ -359,10 +405,69 @@ namespace SpaceCG.Media
             get => (double)GetValue(FrameRateProperty);
             private set => SetValue(FrameRatePropertyKey, value);
         }
+
+        private static readonly DependencyPropertyKey NumberOfStreamsPropertyKey = DependencyProperty.RegisterReadOnly(nameof(NumberOfStreams), typeof(int), typeof(MEMediaElement), new PropertyMetadata(0));
+        /// <summary> <see cref="NumberOfStreams"/> 的只读依赖属性标识 </summary>
+        public static readonly DependencyProperty NumberOfStreamsProperty = NumberOfStreamsPropertyKey.DependencyProperty;
+        /// <summary> 媒体资源中的流数量。</summary>
+        public int NumberOfStreams
+        {
+            get => (int)GetValue(NumberOfStreamsProperty);
+            private set => SetValue(NumberOfStreamsPropertyKey, value);
+        }
+
+        // MediaSourceCharacteristics、ResourceCharacteristics
+        private static readonly DependencyPropertyKey CanSeekPropertyKey = DependencyProperty.RegisterReadOnly(nameof(CanSeek), typeof(bool), typeof(MEMediaElement), new PropertyMetadata(false));
+        /// <summary> <see cref="CanSeek"/> 的只读依赖属性标识 </summary>
+        public static readonly DependencyProperty CanSeekProperty = CanSeekPropertyKey.DependencyProperty;
+        /// <summary> 当前媒体状态是否支持定位（seek）。</summary>
+        public bool CanSeek
+        {
+            get => (bool)GetValue(CanSeekProperty);
+            private set => SetValue(CanSeekPropertyKey, value);
+        }
+        private static readonly DependencyPropertyKey CanPausePropertyKey = DependencyProperty.RegisterReadOnly(nameof(CanPause), typeof(bool), typeof(MEMediaElement), new PropertyMetadata(false));
+        /// <summary> <see cref="CanPause"/> 的只读依赖属性标识 </summary>
+        public static readonly DependencyProperty CanPauseProperty = CanPausePropertyKey.DependencyProperty;
+        /// <summary> 当前媒体状态是否支持暂停。</summary>
+        public bool CanPause
+        {
+            get => (bool)GetValue(CanPauseProperty);
+            private set => SetValue(CanPausePropertyKey, value);
+        }
+        private static readonly DependencyPropertyKey IsLiveSourcePropertyKey = DependencyProperty.RegisterReadOnly(nameof(IsLiveSource), typeof(bool), typeof(MEMediaElement), new PropertyMetadata(false));
+        /// <summary> <see cref="IsLiveSource"/> 的只读依赖属性标识 </summary>
+        public static readonly DependencyProperty IsLiveSourceProperty = IsLiveSourcePropertyKey.DependencyProperty;
+        /// <summary> 媒体源是否是持续运行的数据源（如直播，实时流等） 。</summary>
+        public bool IsLiveSource
+        {
+            get => (bool)GetValue(IsLiveSourceProperty);
+            private set => SetValue(IsLiveSourcePropertyKey, value);
+        }        
+        private static readonly DependencyPropertyKey HasSlowSeekPropertyKey = DependencyProperty.RegisterReadOnly(nameof(HasSlowSeek), typeof(bool), typeof(MEMediaElement), new PropertyMetadata(false));
+        /// <summary> <see cref="HasSlowSeek"/> 的只读依赖属性标识 </summary>
+        public static readonly DependencyProperty HasSlowSeekProperty = HasSlowSeekPropertyKey.DependencyProperty;
+        /// <summary> 边下边播时，seek 到未下载部分可能耗时很长（HAS_SLOW_SEEK）。</summary>
+        public bool HasSlowSeek
+        {
+            get => (bool)GetValue(HasSlowSeekProperty);
+            private set => SetValue(HasSlowSeekPropertyKey, value);
+        }
+
+        private static readonly DependencyPropertyKey ErrorCodePropertyKey = DependencyProperty.RegisterReadOnly(nameof(ErrorCode), typeof(MediaEngineErr), typeof(MEMediaElement), new PropertyMetadata(MediaEngineErr.Noerror));
+        /// <summary> <see cref="ErrorCode"/> 的只读依赖属性标识 </summary>
+        public static readonly DependencyProperty ErrorCodeProperty = ErrorCodePropertyKey.DependencyProperty;
+        /// <summary> 当前媒体状态之错误码。</summary>
+        public MediaEngineErr ErrorCode
+        {
+            get => (MediaEngineErr)GetValue(ErrorCodeProperty);
+            private set => SetValue(ErrorCodePropertyKey, value);
+        }
+        #endregion
         #endregion
 
         #region 事件        
-        /// <summary> MF.MediaEngine 回调事件时发生，该事在 UI 线程上处理。 </summary>
+        /// <summary> MF.MediaEngine 回调事件时发生，该事件已发送到 UI 线程上处理。 </summary>
         public event EventHandler<MediaChangedEventArgs> MediaEventChanged;
         #endregion
 
@@ -372,10 +477,8 @@ namespace SpaceCG.Media
 
         private D3D9.Device _d3d9Device;
         private D3D11.Device _d3d11Device;
-        //private readonly object _deviceLock = new object();
 
         private D3D9.Texture _d3d9RTTexture;
-        //private D3D9.Surface _d3d9RTSurface;
         private D3D11.Texture2D _d3d11SharedTexture;
         private SharpDX.DXGI.Surface _dxgiSurface;
 
@@ -384,7 +487,6 @@ namespace SpaceCG.Media
 
         private Task _renderTask;
         private CancellationTokenSource _renderCts;
-        private volatile bool _frameReady = false;
         #endregion
 
         static MEMediaElement()
@@ -399,7 +501,7 @@ namespace SpaceCG.Media
             }
             else
             {
-                Process.GetCurrentProcess().Exited += (s, e) =>
+                AppDomain.CurrentDomain.ProcessExit += (s, e) =>
                 {
                     MediaManager.Shutdown();
                 };
@@ -413,10 +515,10 @@ namespace SpaceCG.Media
         {
             _d3dImage = new D3DImage();
             _d3dImage.IsFrontBufferAvailableChanged += D3DImage_IsFrontBufferAvailableChanged;
-            Source = _d3dImage;
 
-            Loaded += MEMediaElement_Loaded;
-            Unloaded += MEMediaElement_Unloaded;
+            this.Source = _d3dImage;
+            this.Loaded += MEMediaElement_Loaded;
+            this.Unloaded += MEMediaElement_Unloaded;
         }
         private void D3DImage_IsFrontBufferAvailableChanged(object sender, DependencyPropertyChangedEventArgs e)
         {
@@ -433,57 +535,45 @@ namespace SpaceCG.Media
         }
         private void MEMediaElement_Loaded(object sender, RoutedEventArgs e)
         {
-            Loaded -= MEMediaElement_Loaded;
+            this.Loaded -= MEMediaElement_Loaded;
             CompositionTarget.Rendering += CompositionTarget_Rendering;
-
-            OpenMediaSource();
+            if (!DesignerProperties.GetIsInDesignMode(this)) OpenMediaSource();
         }
         private void MEMediaElement_Unloaded(object sender, RoutedEventArgs e)
         {
-            Unloaded -= MEMediaElement_Unloaded;
+            this.Unloaded -= MEMediaElement_Unloaded;
             CompositionTarget.Rendering -= CompositionTarget_Rendering;
+            _d3dImage.IsFrontBufferAvailableChanged -= D3DImage_IsFrontBufferAvailableChanged;
 
             Stop();
             DisposeD3DDevices();
-        }        
+            SetBackBuffer(IntPtr.Zero);
+        }
         private void CompositionTarget_Rendering(object sender, EventArgs e)
         {
-            if (!_frameReady) return;
+            if (ErrorCode != MediaEngineErr.Noerror) return;
 
-            _frameReady = false;
-        }
+            // FirstFrameReady 有时会渲染失败，也需要在这里实时渲染
+            if (HasVideo) UpdateDisplay();
 
-        /// <summary> 在当前 UI 线程上执行指定的委托 </summary> 
-        private void DispatcherInvoke(Action callback)
-        {
-            if (this.Dispatcher.CheckAccess())
-                callback.Invoke();
-            else
-                this.Dispatcher.BeginInvoke(callback);
-        }
-        /// <summary> 设置 D3DImage 后台缓冲区的源 </summary>
-        private void SetBackBuffer(IntPtr backBuffer)
-        {
-            if (_d3dImage == null) return;
-
-            _d3dImage.Lock();
-            try
+            if (IsPlaying)
             {
-                _d3dImage.SetBackBuffer(D3DResourceType.IDirect3DSurface9, backBuffer);
-            }
-            catch (Exception ex)
-            {
-                Trace.TraceWarning($"{nameof(MEMediaElement)} D3DImage.SetBackBuffer Exception: {ex.Message}");
-            }
-            finally
-            {
-                _d3dImage.Unlock();
+                var engine = _mediaEngineEx;
+                if (engine != null)
+                {
+                    var currentTime = engine.CurrentTime;
+                    if (!double.IsNaN(currentTime) && currentTime >= 0)
+                        CurrentTime = TimeSpan.FromSeconds(currentTime);
+                    //Trace.WriteLine($"ReadyState:{engine.ReadyState}({(MediaEngineReady)engine.ReadyState})  NetworkState:{engine.NetworkState}({(MediaEngineNetwork)engine.NetworkState})  ErrorCode:{ErrorCode}");
+                }
             }
         }
-        /// <summary> 刷新 UI 显示 </summary> 
+
+        #region UpdateDisplay/SetBackBuffer/DispatcherInvoke
+        /// <summary> 刷新渲染显示 </summary> 
         private void UpdateDisplay()
         {
-            if (_d3dImage == null || _dirtyRect == Int32Rect.Empty || !_d3dImage.IsFrontBufferAvailable) return;
+            if (_dirtyRect == Int32Rect.Empty || !_d3dImage.IsFrontBufferAvailable) return;
 
             _d3dImage.Lock();
             try
@@ -498,12 +588,37 @@ namespace SpaceCG.Media
             {
                 _d3dImage.Unlock();
             }
-
             // 为考虑画面的无缝切换效果
             if (Source != _d3dImage) Source = _d3dImage;
         }
+        /// <summary> 设置 D3DImage 后台缓冲区的源 </summary>
+        private void SetBackBuffer(IntPtr backBuffer)
+        {
+            _d3dImage.Lock();
+            try
+            {
+                _d3dImage.SetBackBuffer(D3DResourceType.IDirect3DSurface9, backBuffer);
+            }
+            catch (Exception ex)
+            {
+                Trace.TraceWarning($"{nameof(MEMediaElement)} D3DImage.SetBackBuffer Exception: {ex.Message}");
+            }
+            finally
+            {
+                _d3dImage.Unlock();
+            }
+        }
+        /// <summary> 在当前 UI 线程上执行指定的委托 </summary> 
+        private void DispatcherInvoke(Action callback)
+        {
+            if (this.Dispatcher.CheckAccess())
+                callback.Invoke();
+            else
+                this.Dispatcher.BeginInvoke(callback);
+        }
+        #endregion
 
-        #region Device & MediaEngine & Texture
+        #region CreateD3DDevices/CreateTextures/StartRenderThread & DisposeResources
         /// <summary> 创建 D3D9、 D3D11 设备与 MediaEngine 等对象。如果是同一个适配器索引，则不处理。</summary>
         private void CreateD3DDevices(int adapterIndex)
         {
@@ -518,6 +633,7 @@ namespace SpaceCG.Media
                 DisposeD3DDevices();
             }
 
+            Trace.WriteLine($"CreateD3DDevices");
             // 两台设备需保证 LUID 一致，跨 API 共享纹理可用
             var adapterLuid = DxResourceExtensions.GetAdapterLuid(adapterIndex);
 
@@ -537,6 +653,7 @@ namespace SpaceCG.Media
             using (var factory = new MediaEngineClassFactory())
             {
                 using (var mediaEngine = new MediaEngine(factory, attributes, MediaEngineCreateFlags.None, OnMediaEngineEvent))
+                //using (var mediaEngine = new MediaEngine(factory, attributes, MediaEngineCreateFlags.RealTimeMode, OnMediaEngineEvent))
                 {
                     _mediaEngineEx = mediaEngine.QueryInterface<MediaEngineEx>();
                 }
@@ -570,11 +687,10 @@ namespace SpaceCG.Media
             {
                 var description = _d3d11SharedTexture.Description;
                 if (description.Width == width && description.Height == height) return;
-
                 DisposeTextures();
             }
 
-            Trace.WriteLine($"CreateTextures {width}x{height}  IsPaused:{_mediaEngineEx.IsPaused}");
+            Trace.WriteLine($"CreateTextures {width}x{height}");
             // 创建 D3D11 共享纹理
             var desc = new D3D11.Texture2DDescription
             {
@@ -597,33 +713,27 @@ namespace SpaceCG.Media
                 // 创建 D3D9 RenderTarget 纹理
                 var sharedHandle = resource.SharedHandle;
                 _d3d9RTTexture = new D3D9.Texture(_d3d9Device, width, height, 1, D3D9.Usage.RenderTarget, D3D9.Format.A8R8G8B8, D3D9.Pool.Default, ref sharedHandle);
-                using (var surface = _d3d9RTTexture.GetSurfaceLevel(0))
+                using (var d3d9RTSurface = _d3d9RTTexture.GetSurfaceLevel(0))
                 {
-                    SetBackBuffer(surface.NativePointer);
+                    SetBackBuffer(d3d9RTSurface.NativePointer);
                     _dirtyRect = new Int32Rect(0, 0, width, height);
                 }
             }            
         }
-        /// <summary> 释放纹理(同时停止播放)。 </summary> 
+        /// <summary> 释放纹理。 </summary> 
         private void DisposeTextures()
         {
             Trace.WriteLine($"DisposeTextures");
 
-            //SetBackBuffer(IntPtr.Zero);   // 会让画面消失
             _dirtyRect = Int32Rect.Empty;
 
             try { _dxgiSurface?.Dispose(); } finally { _dxgiSurface = null; }
             try { _d3d9RTTexture?.Dispose(); } finally { _d3d9RTTexture = null; }
             try { _d3d11SharedTexture?.Dispose(); } finally { _d3d11SharedTexture = null; }
         }
-
         /// <summary> 启动渲染线程。如果渲染线程正在运行，则不处理。 </summary>
         private void StartRenderThread()
         {
-            if(_renderTask != null)
-            {
-                Trace.WriteLine($"Render Task State::{_renderTask.Status}...{_renderTask.IsCompleted}");
-            }
             if (_renderTask != null && !_renderTask.IsCompleted) return;
 
             StopRenderThread();
@@ -643,63 +753,112 @@ namespace SpaceCG.Media
         }
         #endregion
 
-        public void Test()
+        #region DesignPreview/ResetReadOnlyProperties/UpdateEngineProperties
+        /// <summary> 设计模式下的本地文件预览  </summary>
+        private void DesignPreview()
         {
-            //StopRenderThread();
-        }
+            var isDesignMode = DesignerProperties.GetIsInDesignMode(this);
+            if (!isDesignMode) return;
+            if (MFSource == null || !MFSource.IsFile) return;
 
-        #region Workflow Method
+            var filePath = Path.GetFullPath(MFSource.LocalPath);
+            if (!File.Exists(filePath) || filePath.IsAudioExtensions())
+            {
+                this.Source = MFExtensions.CreateDesignPlaceholder(nameof(MEMediaElement));
+                return;
+            }
+
+            // 预览图片
+            if (filePath.IsImageExtension())
+            {
+                using (var bitmapStream = File.OpenRead(filePath))
+                {
+                    var decoder = BitmapDecoder.Create(bitmapStream, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
+                    this.Source = decoder.Frames[0];
+                }
+                return;
+            }
+
+            // 预览视频帧
+            if (filePath.IsVideoExtension())
+            {
+                // 创建设备
+                CreateD3DDevices(AdapterSelection.GetAdapterIndex());
+
+                UpdateEngineProperties(filePath);
+
+                _mediaEngineEx.AutoPlay = false;
+                _mediaEngineEx.Load();
+
+                var maxCount = 8;
+                //_mediaEngineEx.CurrentTime = 5.0;
+                while (maxCount > 0)
+                {
+                    if (RenderNextFrame()) break;
+
+                    maxCount--;
+                    Thread.Sleep(40);
+                }
+            }
+        }
+        /// <summary> 重置只读属性值 </summary>
+        private void ResetReadOnlyProperties()
+        {
+            FrameRate = 0.0;
+            PixelWidth = 0;
+            PixelHeight = 0;
+            NumberOfStreams = 0;
+
+            IsEnded = true;
+            IsPaused = true;
+            IsPlaying = false;
+
+            HasAudio = false;
+            HasVideo = false;
+
+            Duration = TimeSpan.Zero;
+            CurrentTime = TimeSpan.Zero;
+
+            CanSeek = false;
+            CanPause = false;
+            IsLiveSource = false;
+            HasSlowSeek = false;
+
+            ErrorCode = MediaEngineErr.Noerror;
+        }
+        /// <summary> 更新媒体引擎属性 </summary>
+        private void UpdateEngineProperties(string source)
+        {
+            if (string.IsNullOrWhiteSpace(source)) return;
+            if (_mediaEngineEx == null || _mediaEngineEx.IsDisposed) return;
+
+            _mediaEngineEx.EnableTimeUpdateTimer(EnableTimeUpdate); // 启用/禁用时间更新计时器（影响 TimeUpdate 事件）
+
+            // 只对下一次 SetSource/Load 生效的属性
+            _mediaEngineEx.RealTimeMode = RealTimeMode;
+
+            _mediaEngineEx.Loop = Loop;
+            _mediaEngineEx.Muted = Muted;
+            _mediaEngineEx.Volume = Volume;
+            _mediaEngineEx.Source = source;   // Set Source
+            _mediaEngineEx.Balance = Balance;
+            _mediaEngineEx.AutoPlay = AutoPlay;
+            _mediaEngineEx.PlaybackRate = PlaybackRate;
+        }
+        #endregion
+
+        #region OpenMediaSource/OnMediaEngineEvent/OnLoadedMetadata
         /// <summary> 打开媒体资源 </summary> 
         private void OpenMediaSource()
         {
-            var isDesignMode = DesignerProperties.GetIsInDesignMode(this);
-            if (MFSource == null && isDesignMode)
-            {
-                Source = MFExtensions.CreateDesignPlaceholder(nameof(MEMediaElement));
-                return;
-            }
+            if (MFSource == null || string.IsNullOrWhiteSpace(MFSource.OriginalString)) return;
 
             // 源路径 Uri → MediaEngine 源字符串：本地文件取 LocalPath（避开 file:// 转义），其余取 AbsoluteUri。
             var source = !MFSource.IsAbsoluteUri ? MFSource.OriginalString : MFSource.IsFile ? MFSource.LocalPath : MFSource.AbsoluteUri;
             Trace.WriteLine($"OpenMeidaSource:\"{source}\"");
 
-            Stop();
             CreateD3DDevices(AdapterSelection.GetAdapterIndex());
-
-            // 设计模式下的本地文件预览
-            if (isDesignMode)
-            {
-                if (!MFSource.IsFile)
-                {
-                    this.Source = MFExtensions.CreateDesignPlaceholder(nameof(MEMediaElement));
-                    return;
-                }
-
-                var filePath = Path.GetFullPath(source);
-                // 文件不存在不预览，音频文件不预览
-                if (!File.Exists(filePath) || filePath.IsAudioExtensions())
-                {
-                    this.Source = MFExtensions.CreateDesignPlaceholder(nameof(MEMediaElement));
-                    return;
-                }
-
-                // 图片、视频在运行模式下和设计模式下都需要显示
-                if (filePath.IsImageExtension())
-                {
-                    using (var bitmapStream = File.OpenRead(filePath))
-                    {
-                        var decoder = BitmapDecoder.Create(bitmapStream, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
-                        this.Source = decoder.Frames[0];
-                    }
-                    return;
-                }
-                if (filePath.IsVideoExtension())
-                {
-
-                }
-
-                return;
-            }
+            if (_mediaEngineEx != null && !_mediaEngineEx.IsDisposed) _mediaEngineEx.Pause();
 
             // 本地文件
             if (MFSource.IsFile)
@@ -716,101 +875,96 @@ namespace SpaceCG.Media
                         var bitmapFrame = new FormatConvertedBitmap(decoder.Frames[0], PixelFormats.Pbgra32, null, 0);
                         bitmapFrame.Freeze();
 
-                        FrameRate = 0.0;
-                        IsPaused = true;
-                        HasAudio = false;
-                        Duration = TimeSpan.Zero;
-                        CurrentTime = TimeSpan.Zero;
+                        ResetReadOnlyProperties();
                         PixelWidth = bitmapFrame.PixelWidth;
                         PixelHeight = bitmapFrame.PixelHeight;
                         MediaEventChanged?.Invoke(this, new MediaChangedEventArgs(MediaEngineEvent.LoadedMetadata, 0, 0));
 
-                        CreateTextures(PixelWidth, PixelHeight);
-
-                        // 临时可锁 surface 接 WIC 像素（SystemMemory 可 Lock）                    
-                        using (var offscreenSurface = D3D9.Surface.CreateOffscreenPlainEx((D3D9.DeviceEx)_d3d9Device, PixelWidth, PixelHeight, D3D9.Format.A8R8G8B8, D3D9.Pool.SystemMemory, D3D9.Usage.None))
-                        {
-                            var lockRect = offscreenSurface.LockRectangle(D3D9.LockFlags.None);
-                            try
-                            {
-                                bitmapFrame.CopyPixels(Int32Rect.Empty, lockRect.DataPointer, lockRect.Pitch * PixelHeight, lockRect.Pitch);
-                            }
-                            finally
-                            {
-                                offscreenSurface.UnlockRectangle();
-                            }
-
-                            // 拷进 RenderTarget 后台缓冲（符合 D3DImage 要求）
-                            using (var d3d9RTSurface = _d3d9RTTexture.GetSurfaceLevel(0))
-                            {
-                                _d3d9Device.UpdateSurface(offscreenSurface, d3d9RTSurface);
-                            }
-                        }
-
-                        UpdateDisplay();
+                        RenderBitmapSource(bitmapFrame);
+                        MediaEventChanged?.Invoke(this, new MediaChangedEventArgs(MediaEngineEvent.FirstFrameReady, 0, 0));
                     }
-
-                    MediaEventChanged?.Invoke(this, new MediaChangedEventArgs(MediaEngineEvent.FirstFrameReady, 0, 0));
                     return;
                 }
             }
 
             // 网络文件，怎么区分是图片还是视频呢？
 
-            _mediaEngineEx.Loop = Loop;
-            _mediaEngineEx.Muted = Muted;
-            _mediaEngineEx.Volume = Volume;
-            _mediaEngineEx.Source = source;   // Set Source
-            _mediaEngineEx.AutoPlay = AutoPlay;
-            _mediaEngineEx.PlaybackRate = PlaybackRate;
+            ResetReadOnlyProperties();
+            UpdateEngineProperties(source);
 
             _mediaEngineEx.Load();
-            _mediaEngineEx.EnableTimeUpdateTimer(EnableTimeUpdate); // 启用/禁用时间更新计时器（影响 TimeUpdate 事件）
-            //_mediaEngineEx.EnableHorizontalMirrorMode(true);   // 启用/禁用视频水平镜像
-
         }
-
         /// <summary> 媒体 Metadata 加载完成。</summary>
         private void OnLoadedMetadata()
         {
             var engine = _mediaEngineEx;
 
             var frameRate = 0.0;
-            int width = 0, height = 0;
             bool hasVideo = false, hasAudio = false;
+            int width = 0, height = 0, numberOfStreams = 0;
 
-            try { hasVideo = engine.HasVideo(); } catch { }            
-            try { hasAudio = engine.HasAudio(); } catch { }            
-            try { frameRate = engine.GetStreamFrameRate(); } catch { }            
-            try { engine.GetNativeVideoSize(out width, out height); } catch { }
-            
+            try { hasVideo = engine.HasVideo(); } catch { }
+            try { hasAudio = engine.HasAudio(); } catch { }
+            try { numberOfStreams = engine.NumberOfStreams; } catch { }            
+            if (hasVideo)
+            {
+                try { frameRate = engine.GetStreamFrameRate(); } catch { }
+                try { engine.GetNativeVideoSize(out width, out height); } catch { }
+            }
             HasAudio = hasAudio;
             HasVideo = hasVideo;
             PixelWidth = width;
             PixelHeight = height;
             FrameRate = frameRate;
+            NumberOfStreams = numberOfStreams;
 
-            //IsPaused = true;
+            try 
+            { 
+                var characteristics = (MediaSourceCharacteristics)engine.ResourceCharacteristics;
+
+                IsLiveSource = (characteristics & MediaSourceCharacteristics.IsLive) != 0;
+                CanSeek = (characteristics & MediaSourceCharacteristics.CanSeek) != 0;
+                CanPause = (characteristics & MediaSourceCharacteristics.CanPause) != 0;
+                HasSlowSeek = (characteristics & MediaSourceCharacteristics.HasSlowSeek) != 0;
+            } 
+            catch { }
+
+            IsEnded = false;
+            IsPaused = true;
             IsPlaying = !IsPaused;
+            CurrentTime = TimeSpan.Zero;
+            ErrorCode = MediaEngineErr.Noerror;
 
-            //StartRenderThread();
-            if (AutoPlay)
+            try
             {
-                // 这有个问题，如果只有音频 CurrentTime 怎么更新？
-                if (hasVideo) StartRenderThread();
-                else StartRenderThread();
-            }
-        }
+                // 加载完成后才能设置的属性
+                if (!double.IsNaN(TimelineMarkerTimer) && TimelineMarkerTimer > 0)
+                    engine.TimelineMarkerTimer = TimelineMarkerTimer;
+            } catch { }
 
+            if (AutoPlay && hasVideo) StartRenderThread();
+        }
         /// <summary> 媒体引擎事件处理 </summary> 
         private void OnMediaEngineEvent(MediaEngineEvent mediaEvent, long param1, int param2)
         {
-            Trace.WriteLine($"MediaEngine Event: {mediaEvent} {param1} {param2}  ThreadId:{Thread.CurrentThread.ManagedThreadId}");
-
+            Trace.WriteLine($"[{DateTime.Now:hh:mm:ss.fff}] MediaEngine Event: {mediaEvent} {param1} {param2}  ThreadId:{Thread.CurrentThread.ManagedThreadId}");
             switch (mediaEvent)
             {
                 case MediaEngineEvent.Error:    // 发生错误 param1=MediaEngineErr 枚举值 param2=Result错误
-                    Trace.TraceError($"MediaEngineEvent Error: param1={(MediaEngineErr)param1}({(int)param1}), param2=0x{param2:X8}");
+                    var errorCode = (MediaEngineErr)param1;
+                    Trace.TraceError($"({nameof(MEMediaElement)}) MediaEngineEvent Error: param1={errorCode}({param1}), param2=0x{param2:X8}");
+                    DispatcherInvoke(() =>
+                    {
+                        ErrorCode = errorCode;
+                        if (errorCode == MediaEngineErr.Decode || errorCode == MediaEngineErr.SourceNotSupported)
+                        {
+                            var width = this.ActualWidth <= 0 ? 1280 : (int)this.ActualWidth;
+                            var height = this.ActualHeight <= 0 ? 720 : (int)this.ActualHeight;
+                            var description = $"MFSource: {MFSource.OriginalString}\r\nMediaEngine Error: {errorCode}({(int)errorCode}) param2=0x{param2:X8}";
+
+                            RenderBitmapSource(MFExtensions.CreateTextBitmap(description, width, height));
+                        }
+                    });
                     break;
 
                 case MediaEngineEvent.LoadedMetadata:   // 已加载足够数据，可确定时长与尺寸                    
@@ -822,7 +976,8 @@ namespace SpaceCG.Media
                 case MediaEngineEvent.Pause:    // 已暂停
                     var isPaused = _mediaEngineEx.IsPaused;
                     DispatcherInvoke(() =>
-                    { 
+                    {
+                        IsEnded = false;
                         IsPaused = isPaused;
                         IsPlaying = !IsPaused; 
                     });
@@ -831,13 +986,15 @@ namespace SpaceCG.Media
                 case MediaEngineEvent.Ended:    // 播放到末尾；Loop == true 时不发
                     DispatcherInvoke(() =>
                     {
+                        IsEnded = true;
                         IsPaused = true;
                         IsPlaying = !IsPaused;
-                        CurrentTime = TimeSpan.Zero;
                     });
                     break;
 
                 case MediaEngineEvent.FirstFrameReady:  // 首帧就绪，可呈现
+                    var autoPlay = _mediaEngineEx.AutoPlay;
+                    if (!autoPlay) DispatcherInvoke(() => RenderNextFrame());
                     break;
 
                 case MediaEngineEvent.DurationChange:
@@ -846,75 +1003,154 @@ namespace SpaceCG.Media
                     DispatcherInvoke(() => Duration = TimeSpan.FromSeconds(duration));
                     break;
 
+                case MediaEngineEvent.Seeking:
+                    break;
+
                 case MediaEngineEvent.Seeked:
+#if false
                     var currentTime = _mediaEngineEx.CurrentTime;
-                    if (currentTime < 0 || double.IsNaN(currentTime)) break;
-                    DispatcherInvoke(() => CurrentTime = TimeSpan.FromSeconds(currentTime));
+                    DispatcherInvoke(() =>
+                    {
+                        //if (IsPaused) RenderNextFrame();
+                        if (!double.IsNaN(currentTime) && currentTime >= 0)
+                            CurrentTime = TimeSpan.FromSeconds(currentTime);
+                    });
+#endif
+                    break;
+
+                case MediaEngineEvent.FrameStepCompleted:
+                    DispatcherInvoke(() => RenderNextFrame());
                     break;
             }
 
-            if (MediaEventChanged != null)
-                DispatcherInvoke(() => MediaEventChanged.Invoke(this, new MediaChangedEventArgs(mediaEvent, param1, param2)));
+            var mediaEventChanged = MediaEventChanged;
+            if (mediaEventChanged != null)
+                DispatcherInvoke(() => mediaEventChanged?.Invoke(this, new MediaChangedEventArgs(mediaEvent, param1, param2)));
         }
-
-        /// <summary> 渲染线程。渲染线程为独立线程，与 Devices, MediaEngine, Textures 等无关。 </summary> 
-        private void OnRenderLoop(CancellationToken cancellationToken)
+        
+        /// <summary> 渲染视频帧 </summary> 
+        private bool RenderNextFrame()
         {
-            Trace.WriteLine($"{nameof(MEMediaElement)} Start Render Thread ({Thread.CurrentThread.ManagedThreadId}) ......");
-            
-            const int IdleSleepMs = 4;
-            const int FrameIntervalMs = 16;
-            const int IdelMilliseconds = 10 * 1000;     // 渲染线程空闲时间（如果源 HasVideo 则一直不会进入空闲状态）
+            var device = _d3d11Device;
+            var engine = _mediaEngineEx;
+            if (device == null || device.IsDisposed) return false;
+            if (engine == null || engine.IsDisposed) return false;
 
             int width = 0, height = 0;
-            int lastWidth = -1, lastHeight = -1;
-            // pts MFTIME 1s = pts / 10000000.0
-            long pts = 0, lastPts = long.MinValue;
-            
             var dstRawRect = new RawRectangle();
             var srcNorRect = new VideoNormalizedRect { Left = 0, Top = 0, Right = 1, Bottom = 1 };
 
-            //_mediaEngineEx.Play();
-            Trace.WriteLine($"srcNorRect:{srcNorRect}");
+            #region 获取视频流尺寸
+            try
+            {
+                engine.GetNativeVideoSize(out width, out height);
+                if (width <= 1 || height <= 1) return false;
 
-            var stopwatch = Stopwatch.StartNew();
-            //var nextExitMilliseconds = 0L;   // 渲染线程退出计时点 ms
+                CreateTextures(width, height);
+                dstRawRect = new RawRectangle(0, 0, width, height);
+            }
+            catch (Exception ex)
+            {
+                Trace.WriteLine($"({nameof(MEMediaElement)}) RenderNextFrame Exception: ({ex.GetType().Name}){ex.Message}");
+                return false;
+            }
+            #endregion
 
+            #region 把当前帧 blit 到 DXGI Surface
+            try
+            {
+                engine.TransferVideoFrame(_dxgiSurface, srcNorRect, dstRawRect, null);
+                device.ImmediateContext.Flush();
+            }
+            catch (Exception ex)
+            {
+                Trace.TraceWarning($"{nameof(MEMediaElement)} RenderNextFrame TransferVideoFrame {width}x{height}: {ex.Message}");
+                return false;
+            }
+            #endregion
+
+            return true;
+        }
+        /// <summary> 渲染 <see cref="BitmapSource"/> 到纹理 </summary> 
+        private void RenderBitmapSource(BitmapSource bitmapSource)
+        {
+            if (bitmapSource == null) throw new ArgumentNullException(nameof(bitmapSource));
+            if (_d3d9Device == null || _d3d9Device.IsDisposed) return;
+
+            var width = bitmapSource.PixelWidth;
+            var height = bitmapSource.PixelHeight;
+            if (width <= 1 || height <= 1) throw new ArgumentNullException(nameof(bitmapSource));
+
+            CreateTextures(width, height);
+
+            // 临时可锁 surface 接 WIC 像素（SystemMemory 可 Lock）                    
+            using (var offscreenSurface = D3D9.Surface.CreateOffscreenPlainEx((D3D9.DeviceEx)_d3d9Device, width, height, D3D9.Format.A8R8G8B8, D3D9.Pool.SystemMemory, D3D9.Usage.None))
+            {
+                var lockRect = offscreenSurface.LockRectangle(D3D9.LockFlags.None);
+                try
+                {
+                    bitmapSource.CopyPixels(Int32Rect.Empty, lockRect.DataPointer, lockRect.Pitch * height, lockRect.Pitch);
+                }
+                finally
+                {
+                    offscreenSurface.UnlockRectangle();
+                }
+
+                // 拷进 RenderTarget 后台缓冲（符合 D3DImage 要求）
+                using (var d3d9RTSurface = _d3d9RTTexture.GetSurfaceLevel(0))
+                {
+                    _d3d9Device.UpdateSurface(offscreenSurface, d3d9RTSurface);
+                }
+            }
+
+            UpdateDisplay();
+        }
+        /// <summary> 渲染线程生命周期与源切换解耦，线程可复用。 </summary> 
+        private void OnRenderLoop(CancellationToken cancellationToken)
+        {
+            var beginTime = DateTime.Now;
+            Trace.WriteLine($"{nameof(MEMediaElement)} Start Render Thread ({Thread.CurrentThread.ManagedThreadId}) {beginTime:yyyy-MM-dd hh:mm:ss.fff} ......");
+            
+            const int WaitMilliseconds = 4;                  // 帧渲染间隔等待时间 ms
+            const int ThreadIdleMilliseconds = 60 * 1000;    // 渲染线程工作空闲时间 ms
+
+            int width = 0, height = 0;
+            long pts = 0, lastPts = long.MinValue;
+            Stopwatch stopwatch = Stopwatch.StartNew();
+
+            var dstRawRect = new RawRectangle();
+            var srcNorRect = new VideoNormalizedRect { Left = 0, Top = 0, Right = 1, Bottom = 1 };
+
+            // 0.渲染相关设备已释放，长时间没有创建动作，退出渲染线程
+            // 1.媒体源没有 Video 流，且长时间没有渲染动作，退出渲染线程
+            // 2.切换视频源不影响渲染
+            // 3.如果渲染尺寸不一样，则需要重新创建，否则就使用原来的纹理
             while (!cancellationToken.IsCancellationRequested)
             {
-                // 长时间没有渲染动作，退出渲染线程
-                if (nextExitMilliseconds > 1 && stopwatch.ElapsedMilliseconds > nextExitMilliseconds) break;
+                if (stopwatch.IsRunning && stopwatch.ElapsedMilliseconds > ThreadIdleMilliseconds) break;
 
                 var device = _d3d11Device;
                 var engine = _mediaEngineEx;
                 if (device == null || device.IsDisposed || engine == null || engine.IsDisposed)
                 {
-                    if (nextExitMilliseconds <= 0)
-                    {
-                        nextExitMilliseconds = stopwatch.ElapsedMilliseconds + IdelMilliseconds;
-                    }
-                    cancellationToken.WaitHandle.WaitOne(IdleSleepMs);
+                    if (!stopwatch.IsRunning) stopwatch.Start();
+                    cancellationToken.WaitHandle.WaitOne(WaitMilliseconds);
                     continue;
                 }
-                //Trace.WriteLine($"nextExitMilliseconds:{nextExitMilliseconds}。。。。IsPaused:{engine.IsPaused.ToString()} HasVideo:{engine.HasVideo()} HasAudio:{engine.HasAudio()} Duration:{engine.Duration}");
 
+                // 检查渲染前置条件：Loading 或者 IsPaused
                 var duration = engine.Duration;
                 if (double.IsNaN(duration) || duration <= 0 || engine.IsPaused)
                 {
-                    cancellationToken.WaitHandle.WaitOne(IdleSleepMs);
+                    cancellationToken.WaitHandle.WaitOne(WaitMilliseconds);
                     continue;
                 }
 
-                //Trace.WriteLine($"==>nextExitMilliseconds:{nextExitMilliseconds}。。。。IsPaused:{engine.IsPaused.ToString()} HasVideo:{engine.HasVideo()} HasAudio:{engine.HasAudio()} Duration:{engine.Duration}");
-
-                // 没有视频流，则计划渲染线程退出计时
+                // 检查渲染前置条件：没有 Video 流，则让渲染线程在指定时间后退出
                 if (!engine.HasVideo())
                 {
-                    Trace.WriteLine($"记录时间点。。。");
-                    DispatcherInvoke(() => CurrentTime = TimeSpan.FromSeconds(_mediaEngineEx.CurrentTime));
-
-                    if (nextExitMilliseconds <= 0) nextExitMilliseconds = stopwatch.ElapsedMilliseconds + IdelMilliseconds;
-                    cancellationToken.WaitHandle.WaitOne(FrameIntervalMs * 2);
+                    if (!stopwatch.IsRunning) stopwatch.Start();
+                    cancellationToken.WaitHandle.WaitOne(WaitMilliseconds * 2);
                     continue;
                 }
 
@@ -923,136 +1159,150 @@ namespace SpaceCG.Media
                 {
                     if (!engine.OnVideoStreamTick(out pts))  // 没有新帧就等待
                     {
-                        cancellationToken.WaitHandle.WaitOne(IdleSleepMs);
+                        cancellationToken.WaitHandle.WaitOne(WaitMilliseconds);
                         continue;
                     }                
                 }
-                catch (SharpDXException)
-                {                    
+                catch (SharpDX.SharpDXException ex)
+                {
+                    //Debug.WriteLine($"{nameof(MEMediaElement)} OnVideoStreamTick Exception: {ex.Message}");
                     // 无新帧（MF_E_NO_SAMPLE）属正常，静默等待即可
-                    cancellationToken.WaitHandle.WaitOne(FrameIntervalMs);
+                    cancellationToken.WaitHandle.WaitOne(WaitMilliseconds);
                     continue;
                 }
                 if (pts < 0 || pts == lastPts)
                 {
-                    cancellationToken.WaitHandle.WaitOne(IdleSleepMs);
+                    cancellationToken.WaitHandle.WaitOne(WaitMilliseconds);
                     continue;
                 }
                 lastPts = pts;
                 //Trace.WriteLine($"Pts:{pts}");
                 #endregion
 
-                #region 创建纹理，让其尽量达到无缝显示
+                #region 获取、检查视频尺寸，创建纹理
+                var dxgiSurface = _dxgiSurface;
                 try
                 {
                     engine.GetNativeVideoSize(out width, out height);
                     if (width <= 1 || height <= 1)
                     {
                         Trace.TraceWarning($"{nameof(MEMediaElement)} GetNativeVideoSize {width}x{height}");
-                        cancellationToken.WaitHandle.WaitOne(16);
+                        cancellationToken.WaitHandle.WaitOne(WaitMilliseconds);
                         continue;
                     }
-                    if (_d3d11SharedTexture == null || _d3d11SharedTexture.IsDisposed || width != lastWidth || height != lastHeight)
+
+                    dstRawRect.Right = width;
+                    dstRawRect.Bottom = height;
+
+                    // 纹理未创建，则直接创建
+                    if (dxgiSurface == null || dxgiSurface.IsDisposed)
                     {
-                        lastWidth = width;
-                        lastHeight = height;
-                        dstRawRect.Right = width;
-                        dstRawRect.Bottom = height;
                         this.Dispatcher.Invoke(() => CreateTextures(width, height));
+                    }
+                    else
+                    {
+                        // 检查与纹理的尺寸是否一致，不一致就重新创建
+                        var surfaceWidth = dxgiSurface.Description.Width;
+                        var surfaceHeight = dxgiSurface.Description.Height;
+
+                        if (width != surfaceWidth || height != surfaceHeight)
+                        {
+                            this.Dispatcher.Invoke(() => CreateTextures(width, height));
+                        }
                     }
                 }
                 catch (Exception ex)
                 {
                     Trace.TraceWarning($"{nameof(MEMediaElement)} GetNativeVideoSize {width}x{height}: ({ex.GetType().Name}){ex.Message}");
-                    cancellationToken.WaitHandle.WaitOne(2);
+                    cancellationToken.WaitHandle.WaitOne(WaitMilliseconds);
                     continue;
                 }
                 #endregion
 
+                if (stopwatch.IsRunning)
+                {
+                    stopwatch.Stop();
+                    stopwatch.Reset();
+                }
+
                 #region 把当前帧 blit 到 DXGI Surface
                 try
                 {
-                    nextExitMilliseconds = 0;
-                    engine.TransferVideoFrame(_dxgiSurface, srcNorRect, dstRawRect, null);
-                    //using (var surface = _d3d11SharedTexture.QueryInterface<SharpDX.DXGI.Surface>())
-                    //    engine.TransferVideoFrame(surface, srcNorRect, dstRawRect, null);
+                    engine.TransferVideoFrame(dxgiSurface, srcNorRect, dstRawRect, null);
                     device.ImmediateContext.Flush();
                 }
                 catch (Exception ex)
                 {
                     Trace.TraceWarning($"{nameof(MEMediaElement)} TransferVideoFrame {width}x{height}: {ex.Message}");
-                    cancellationToken.WaitHandle.WaitOne(FrameIntervalMs);
+                    cancellationToken.WaitHandle.WaitOne(WaitMilliseconds);
                     continue;
                 }
                 #endregion
-
-                // 刷新显示
-                var currentTime = engine.CurrentTime;
-                this.Dispatcher.Invoke(() =>
-                {
-                    UpdateDisplay();
-                    CurrentTime = TimeSpan.FromSeconds(currentTime);
-                });
             }
 
-            stopwatch.Stop();
-            var runTime = TimeSpan.FromMilliseconds(stopwatch.ElapsedMilliseconds);
-            Trace.WriteLine($"{nameof(MEMediaElement)} Exited Render Thread ({Thread.CurrentThread.ManagedThreadId})，Running {runTime} h ....");
+            var useTime = DateTime.Now - beginTime;
+            Trace.WriteLine($"{nameof(MEMediaElement)} Exited Render Thread ({Thread.CurrentThread.ManagedThreadId})，Running {useTime.TotalHours:2F} hours ....");
         }
         #endregion
 
         #region Public Method
-        /// <summary>开始/继续播放。</summary>
-        /// <remarks>这里会出现先创建渲染线程，那如果是音频文件，线程就已经启来了？还是必须等 MediaEngine.Load() 完成？</remarks>
+        /// <summary> 开始/继续播放，同时会启动渲染线程(如果没有启动)。</summary>
         public void Play()
         {
-            if (MFSource.IsFile && MFSource.LocalPath.IsImageExtension()) return;
+            if (MFSource != null && MFSource.IsFile && MFSource.LocalPath.IsImageExtension()) return;
             if (_mediaEngineEx == null || _mediaEngineEx.IsDisposed) return;
+            if (ErrorCode == MediaEngineErr.Decode || ErrorCode == MediaEngineErr.SourceNotSupported) return;
 
             _mediaEngineEx.Play();
             StartRenderThread();
         }
-        /// <summary>暂停播放。</summary>
+        /// <summary> 暂停播放。</summary>
         public void Pause()
         {
-            if (Duration <= TimeSpan.Zero) return;
-            if (_mediaEngineEx == null || _mediaEngineEx.IsDisposed) return;
+            if (_mediaEngineEx == null || _mediaEngineEx.IsDisposed || !CanPause) return;
+            if (ErrorCode == MediaEngineErr.Decode || ErrorCode == MediaEngineErr.SourceNotSupported) return;
 
             _mediaEngineEx.Pause();
         }
-        /// <summary>停止播放并回到起点。</summary>
+        /// <summary> 停止播放并回到起点，同时会退出渲染线程。</summary>
         public void Stop()
         {
-            if (Duration <= TimeSpan.Zero) return;
             if (_mediaEngineEx == null || _mediaEngineEx.IsDisposed) return;
+            if (ErrorCode == MediaEngineErr.Decode || ErrorCode == MediaEngineErr.SourceNotSupported) return;
 
             _mediaEngineEx.Pause();
+            StopRenderThread();
+
             try { _mediaEngineEx.CurrentTime = 0; }
             catch (Exception ex) { Trace.TraceWarning($"{nameof(MEMediaElement)} Stop Exception: {ex.Message}");  }
 
-            IsPaused = true;
-            IsPlaying = !IsPaused;
             CurrentTime = TimeSpan.Zero;
         }
         /// <summary> 定位到指定时间点播放。 </summary> 
         /// <param name="position"></param>
-        public void Seek(TimeSpan position)
+        /// <param name="seekMode"></param>
+        public void Seek(TimeSpan position, MediaEngineSeekMode seekMode = MediaEngineSeekMode.Normal)
         {
-            if (Duration <= TimeSpan.Zero) return;
+            if (Duration <= TimeSpan.Zero || !CanSeek) return;
             if (_mediaEngineEx == null || _mediaEngineEx.IsDisposed || _mediaEngineEx.IsSeeking) return;
+            if (ErrorCode == MediaEngineErr.Decode || ErrorCode == MediaEngineErr.SourceNotSupported) return;
 
             if (position > Duration) position = Duration;
             if (position < TimeSpan.Zero) position = TimeSpan.Zero;
 
-            try { _mediaEngineEx.CurrentTime = position.TotalSeconds; }
-            catch (Exception ex) { Trace.TraceWarning($"{nameof(MEMediaElement)} Seek {position} Exception: {ex.Message}"); }
+            _mediaEngineEx.SetCurrentTimeEx(position.TotalSeconds, seekMode);
         }
+
         /// <summary> 指定的颜色渲染纹理  </summary>
         /// <param name="color"></param>
         public void RenderColor(System.Windows.Media.Color color)
         {
             if (_d3d9Device == null || _d3d9Device.IsDisposed) return;
-            if (_d3d9RTTexture == null || _d3d9RTTexture.IsDisposed) return;
+
+            var width = this.ActualWidth <= 0 ? 1280 : (int)this.ActualWidth;
+            var height = this.ActualHeight <= 0 ? 720 : (int)this.ActualHeight;
+
+            CreateTextures(width, height);
 
             // 预乘 alpha（premultiplied）
             byte a = color.A;
@@ -1067,8 +1317,28 @@ namespace SpaceCG.Media
 
             UpdateDisplay();
         }
-        #endregion
+        /// <summary> 取播放统计信息，结果类型随 ID 变化。 </summary>
+        /// <param name="statisticId"></param>
+        /// <param name="statistic"></param>
+        /// <returns></returns>
+        public bool GetStatistics(MediaEngineStatistic statisticId, out Variant statistic)
+        {
+            statistic = default;
+            if (_mediaEngineEx == null || _mediaEngineEx.IsDisposed) return false;
+            if (ErrorCode == MediaEngineErr.Decode || ErrorCode == MediaEngineErr.SourceNotSupported) return false;
 
+            try
+            {
+                _mediaEngineEx.GetStatistics(statisticId, out statistic);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Trace.TraceWarning($"({nameof(MEMediaElement)}) GetStatistics Exception: {ex.Message}");
+                return false;
+            }
+        }
+        #endregion
     }
 
     internal static class MFExtensions
@@ -1077,7 +1347,7 @@ namespace SpaceCG.Media
         public static ImageSource CreateDesignPlaceholder(string text)
         {
             var group = new DrawingGroup();
-            using (var dc = group.Open())
+            using (DrawingContext dc = group.Open())
             {
                 dc.DrawRectangle(new SolidColorBrush(System.Windows.Media.Color.FromArgb(0xA0, 0x1B, 0x1B, 0x1B)), null, new Rect(0, 0, 320, 180));
 
@@ -1098,8 +1368,35 @@ namespace SpaceCG.Media
             return new DrawingImage(group);
         }
 
+        /// <summary> 创建文本位图 </summary>
+        /// <param name="text"></param>
+        /// <param name="width"></param>
+        /// <param name="height"></param>
+        /// <returns></returns>
+        public static BitmapSource CreateTextBitmap(string text, int width, int height)
+        {
+            // 1. 用 WPF 画文字到 Pbgra32 位图
+            var visual = new DrawingVisual();
+            using (DrawingContext dc = visual.RenderOpen())
+            {
+                dc.DrawRectangle(new SolidColorBrush(Color.FromArgb(0xA0, 0x30, 0x30, 0x30)), null, new Rect(0, 0, width, height));
+                var formattedText = new FormattedText(text, System.Globalization.CultureInfo.CurrentCulture, FlowDirection.LeftToRight, new Typeface("Segoe UI"), 24, Brushes.Red, 1.0);
+                
+                // 居中：用文本自身尺寸反算左上角，四舍五入避免半像素模糊
+                var x = Math.Round((width - formattedText.Width) / 2.0);
+                var y = Math.Round((height - formattedText.Height) / 2.0);
+
+                dc.DrawText(formattedText, new Point(x, y));
+            }
+            var bitmap = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+            bitmap.Render(visual);
+            bitmap.Freeze();
+
+            return bitmap;
+        }
+
         /// <summary>
-        /// 跟据适配器选择模式，获取适配器索引。
+        /// 根据适配器选择模式，获取适配器索引。
         /// </summary>
         /// <param name="mode"></param>
         /// <returns></returns>
@@ -1160,7 +1457,7 @@ namespace SpaceCG.Media
                     int den = (int)(packed & 0xFFFFFFFF);     // 低 32 位分母
                     if (num > 0 && den > 0) return (double)num / den;
                 }
-                catch (SharpDXException)
+                catch (SharpDX.SharpDXException)
                 {
                     continue;   // 音频流无此属性，跳过
                 }
@@ -1234,8 +1531,8 @@ namespace SpaceCG.Media
         }
 
         /// <summary>
-        /// 判断本地文件名（或路径）的扩展名是否为常见音频频格式。
-        /// <para>扩展名比较忽略大小写，支持：mp3, wav。</para>
+        /// 判断本地文件名（或路径）的扩展名是否为常见音频格式。
+        /// <para>扩展名比较忽略大小写，支持：mp3, wav 等常用格式。</para>
         /// </summary>
         /// <param name="fileName">文件名或文件路径</param>
         /// <returns>是音频文件扩展名返回 <c>true</c>；null/空白/无扩展名返回 <c>false</c></returns>
