@@ -1119,7 +1119,7 @@ namespace SpaceCG.Controls
                     continue;
                 }
                 lastPts = pts;
-                Trace.WriteLine($"Pts:{pts}");
+                //Trace.WriteLine($"Pts:{pts}");
                 #endregion
 
                 #region 渲染视频帧
