@@ -4,9 +4,9 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:SDX.MF"
-        xmlns:sp="clr-namespace:SpaceCG.Media;assembly=SpaceCG.SharpDX.Wpf"
+        xmlns:sp="clr-namespace:SpaceCG.Controls;assembly=SpaceCG.SharpDX.Wpf"
         mc:Ignorable="d"
-        Title="MainWindow" Width="1280" Height="720" Background="#FF33DDDD" Loaded="Window_Loaded" >
+        Title="MainWindow" Width="1280" Height="720" Background="#FFDDDDDD" Loaded="Window_Loaded" >
     <Grid>
         <Image Name="Image_View" Visibility="Hidden" />
         <!--
@@ -14,8 +14,9 @@
         C:\Users\Public\Music\281089.mp3
         -->
         <TextBlock Text="Hello World" FontSize="32" HorizontalAlignment="Center" VerticalAlignment="Center" />
-        <sp:MEMediaElement Margin="10" Name="meElement" EnableTimeUpdate="False" MFSource="D:\Videos\TestVideo\WfeVngW_4k_full.mp4" AdapterSelection="Auto" AutoPlay="True" Loop="True" TimelineMarkerTimer="1.0" RealTimeMode="True"  />
+        <sp:MEMediaElement Margin="10" Name="meElement" EnableTimeUpdate="False" MFSource="D:\Videos\TestVideo\WfeVngW_4k_full_.mp4" AdapterSelection="Auto" AutoPlay="True" Loop="True" TimelineMarkerTimer="1.0" RealTimeMode="False"  />
 
+        <Image Margin="200" Name="Image_test" Source="https://h66.net.cn/api/projects/demo/inline/cccff119322940f8913b1b91c0a3e2dd_" />
         <StackPanel Orientation="Vertical" Margin="0" HorizontalAlignment="Left">
             <StackPanel.Resources>
                 <Style TargetType="Label">

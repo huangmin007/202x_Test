@@ -14,6 +14,7 @@ using NModbus.Serial;
 using SharpDX.Direct3D11;
 using SharpDX.Direct3D9;
 using SharpDX.MediaFoundation;
+using SpaceCG.Extensions;
 using SpaceCG.Media;
 
 namespace SDX.MF
@@ -191,10 +192,17 @@ namespace SDX.MF
                     break;
 
                 case Key.Right:
-                    //meElement.FrameStep(true);
+                    meElement.FrameStep(true);
                     break;
                 case Key.Left:
-                    //meElement.FrameStep(false);
+                    meElement.FrameStep(false);
+                    break;
+
+                case Key.Enter:
+                    //meElement.SaveCurrentFrame("D:/test.png");
+                    var bmp = meElement.CaptureCurrentFrame();
+                    Image_test.Source = bmp;
+                    //bmp.Save("D:/test.png");
                     break;
             }
         }
