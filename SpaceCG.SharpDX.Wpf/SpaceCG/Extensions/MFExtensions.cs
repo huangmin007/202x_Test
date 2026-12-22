@@ -98,12 +98,12 @@ namespace SpaceCG.Extensions
                         if (_direct3DEx.GetAdapterIdentifier(i).VendorId == 0x8086) return i;   // Intel
                     return 0;
 
-                case AdapterSelectionMode.Nvidia:
+                case AdapterSelectionMode.NVIDIA:
                     for (int i = 0; i < adapterCount; i++)
                         if (_direct3DEx.GetAdapterIdentifier(i).VendorId == 0x10DE) return i;   // Nvidia
                     return 0;
 
-                case AdapterSelectionMode.Amd:
+                case AdapterSelectionMode.AMD:
                     for (int i = 0; i < adapterCount; i++)
                         if (_direct3DEx.GetAdapterIdentifier(i).VendorId == 0x1002) return i;   // AMD
                     return 0;

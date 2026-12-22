@@ -151,8 +151,18 @@ namespace SpaceCG.Controls
         {
             var element = (MEMediaElement)d;
             var mediaEngineEx = element._mediaEngineEx;
-            if (mediaEngineEx != null && !mediaEngineEx.IsDisposed && element.Duration.TotalSeconds > 0)
-                mediaEngineEx.TimelineMarkerTimer = (double)e.NewValue;
+            if (mediaEngineEx != null && !mediaEngineEx.IsDisposed)
+            {
+                var markerTimer = (double)e.NewValue;
+                if (element.Duration > TimeSpan.Zero && !double.IsNaN(markerTimer) && markerTimer > 0)
+                {
+                    mediaEngineEx.TimelineMarkerTimer = (double)e.NewValue;
+                }
+                else
+                {
+                    mediaEngineEx.CancelTimelineMarkerTimer();
+                }
+            }
         }));
         /// <summary>获取或设置时间线标记的触发时间。</summary>
         /// <remarks>
@@ -395,11 +405,6 @@ namespace SpaceCG.Controls
         // 视频送帧线程及其取消标记。
         private Task _renderTask;
         private CancellationTokenSource _renderCts;
-#if DEBUG
-        private readonly bool _traceWorkflow = true;
-#else
-        private readonly bool _traceWorkflow = false;
-#endif
         #endregion
 
         /// <summary>类型初始化：确保 MediaFoundation 已启动，并在进程退出时清理。</summary>
@@ -447,7 +452,12 @@ namespace SpaceCG.Controls
         {
             this.Loaded -= MEMediaElement_Loaded;
             CompositionTarget.Rendering += CompositionTarget_Rendering;
-            if (!DesignerProperties.GetIsInDesignMode(this)) OpenMediaSource();
+
+            if (!DesignerProperties.GetIsInDesignMode(this))
+            {
+                CreateD3DDevices(AdapterSelection.GetAdapterIndex());
+                OpenMediaSource();
+            }
         }
         /// <summary>控件卸载时退订事件、停止渲染线程并释放 D3D 资源。</summary>
         private void MEMediaElement_Unloaded(object sender, RoutedEventArgs e)
@@ -475,10 +485,10 @@ namespace SpaceCG.Controls
                 if (engine != null)
                 {
                     var currentTime = engine.CurrentTime;
-                    if (!double.IsNaN(currentTime) && currentTime >= 0)
+                    if (!double.IsNaN(currentTime) && currentTime > 0)
                     {
-                        //CurrentTime = TimeSpan.FromSeconds(currentTime);
-                        CurrentTime = TimeSpan.FromTicks((long)Math.Round(currentTime * TimeSpan.TicksPerSecond));  // 高精度 TimeSpan
+                        CurrentTime = TimeSpan.FromSeconds(currentTime);
+                        //CurrentTime = TimeSpan.FromTicks((long)Math.Round(currentTime * TimeSpan.TicksPerSecond));  // 高精度 TimeSpan
                         if (!EnableTimeUpdate && MediaEventChanged != null)
                             MediaEventChanged.Invoke(this, MediaChangedEventArgs.TimeUpdateArgs);
                     }
@@ -555,7 +565,6 @@ namespace SpaceCG.Controls
                 DisposeD3DDevices();
             }
 
-            if (_traceWorkflow) Trace.WriteLine($"{nameof(CreateD3DDevices)}");
             // 两台设备需保证 LUID 一致，跨 API 共享纹理可用
             var adapterLuid = MFExtensions.GetAdapterLuid(adapterIndex);
 
@@ -586,7 +595,6 @@ namespace SpaceCG.Controls
         /// <summary>释放纹理、MediaEngine、DXGI 管理器以及 D3D 设备。</summary>
         private void DisposeD3DDevices()
         {
-            if (_traceWorkflow) Trace.WriteLine($"{nameof(DisposeD3DDevices)}");
             DisposeRenderTextures();
 
             try { _mediaEngineEx?.Shutdown(); } catch { }
@@ -617,8 +625,8 @@ namespace SpaceCG.Controls
                 if (description.Width == width && description.Height == height) return;
                 DisposeRenderTextures();
             }
+            Trace.TraceInformation($"{nameof(MEMediaElement)} {nameof(CreateRenderTextures)} TextureSize:{width}x{height}");
 
-            if (_traceWorkflow) Trace.WriteLine($"{nameof(CreateRenderTextures)} {width}x{height}");
             // 创建 D3D11 共享纹理
             var desc = new D3D11.Texture2DDescription
             {
@@ -651,10 +659,7 @@ namespace SpaceCG.Controls
         /// <summary>释放 D3D11 共享纹理、DXGI Surface 和 D3D9 RenderTarget 纹理。</summary>
         private void DisposeRenderTextures()
         {
-            if (_traceWorkflow) Trace.WriteLine($"{nameof(DisposeRenderTextures)}");
-
             _dirtyRect = Int32Rect.Empty;
-
             try { _dxgiSurface?.Dispose(); } finally { _dxgiSurface = null; }
             try { _d3d9RTTexture?.Dispose(); } finally { _d3d9RTTexture = null; }
             try { _d3d11SharedTexture?.Dispose(); } finally { _d3d11SharedTexture = null; }
@@ -665,7 +670,7 @@ namespace SpaceCG.Controls
             if (_renderTask != null && !_renderTask.IsCompleted) return;
 
             StopRenderThread();
-            if (_traceWorkflow) Trace.WriteLine($"{nameof(StartRenderThread)}");
+            Trace.TraceInformation($"{nameof(MEMediaElement)} {nameof(StartRenderThread)} Ready.");
 
             _renderCts = new CancellationTokenSource();
             var cancellationToken = _renderCts.Token;
@@ -675,8 +680,6 @@ namespace SpaceCG.Controls
         /// <remarks>当前实现会同步等待最多 100ms。若任务未能在等待时间内退出，强制释放任务对象可能导致异常，后续建议改为等待任务真正完成后再释放相关资源。</remarks>
         private void StopRenderThread()
         {
-            if (_traceWorkflow) Trace.WriteLine($"{nameof(StopRenderThread)}");
-
             try { _renderCts?.Cancel(); } catch { }
             try { _renderTask?.Wait(100); _renderTask?.Dispose(); } finally { _renderTask = null; }
             try { _renderCts?.Dispose(); } finally { _renderCts = null; }
@@ -735,8 +738,6 @@ namespace SpaceCG.Controls
         /// <summary>将所有只读媒体状态重置为 “未加载/未播放” 状态。</summary>
         private void ResetMediaState()
         {
-            if (_traceWorkflow) Trace.WriteLine($"{nameof(ResetMediaState)}");
-
             FrameRate = 0.0;
             PixelWidth = 0;
             PixelHeight = 0;
@@ -766,8 +767,6 @@ namespace SpaceCG.Controls
         /// <remarks>RealTimeMode 只对下一次 Source/Load 生效；本方法调用后仍需显式调用 Load。</remarks>
         private void ApplyEngineSettings(string source)
         {
-            if (_traceWorkflow) Trace.WriteLine($"{nameof(ApplyEngineSettings)}");
-
             if (string.IsNullOrWhiteSpace(source)) return;
             if (_mediaEngineEx == null || _mediaEngineEx.IsDisposed) return;
 
@@ -845,7 +844,6 @@ namespace SpaceCG.Controls
         /// <remarks>该方法运行在 UI 线程。若 AutoPlay 为 true 且存在视频流，会启动渲染线程。</remarks>
         private void OnLoadedMetadata()
         {
-            if (_traceWorkflow) Trace.WriteLine($"{nameof(OnLoadedMetadata)}");
             var engine = _mediaEngineEx;
 
             var frameRate = 0.0;
@@ -860,6 +858,7 @@ namespace SpaceCG.Controls
                 try { frameRate = engine.GetStreamFrameRate(); } catch { }
                 try { engine.GetNativeVideoSize(out width, out height); } catch { }
             }
+
             HasAudio = hasAudio;
             HasVideo = hasVideo;
             PixelWidth = width;
@@ -867,9 +866,16 @@ namespace SpaceCG.Controls
             FrameRate = frameRate;
             NumberOfStreams = numberOfStreams;
 
-            engine.Tag = hasVideo;  // 允许渲染
+            IsEnded = false;
+            IsPaused = true;
+            IsPlaying = !IsPaused;
+            CurrentTime = TimeSpan.Zero;
+            ErrorCode = MediaEngineErr.Noerror;
 
-            try 
+            var duration = engine.Duration;
+            Duration = double.IsNaN(duration) || duration < 0 ? TimeSpan.Zero : TimeSpan.FromSeconds(duration);
+
+            try
             { 
                 var characteristics = (MediaSourceCharacteristics)engine.ResourceCharacteristics;
 
@@ -879,20 +885,18 @@ namespace SpaceCG.Controls
                 HasSlowSeek = (characteristics & MediaSourceCharacteristics.HasSlowSeek) != 0;
             } 
             catch { }
-
-            IsEnded = false;
-            IsPaused = true;
-            IsPlaying = !IsPaused;
-            CurrentTime = TimeSpan.Zero;
-            ErrorCode = MediaEngineErr.Noerror;
-
+            
+            // 加载完成后才能设置的属性
             try
             {
-                // 加载完成后才能设置的属性
+                engine.Tag = hasVideo;  // 允许渲染
                 if (!double.IsNaN(TimelineMarkerTimer) && TimelineMarkerTimer > 0)
                     engine.TimelineMarkerTimer = TimelineMarkerTimer;
+                else
+                    engine.CancelTimelineMarkerTimer();
             } catch { }
 
+            // 检查是否启动渲染线程
             if (AutoPlay && hasVideo) StartRenderThread();
         }
         /// <summary>MediaEngine 回调入口。</summary>
@@ -903,24 +907,30 @@ namespace SpaceCG.Controls
         /// </remarks>
         private void OnMediaEngineEvent(MediaEngineEvent mediaEvent, long param1, int param2)
         {
-            if (_traceWorkflow) Trace.WriteLine($"OnMediaEngineEvent: {mediaEvent} {param1} {param2}  ThreadId:{Thread.CurrentThread.ManagedThreadId} ... {DateTime.Now:hh:mm:ss.fff}");
+#if DEBUG
+            Trace.WriteLine($"[{DateTime.Now:hh:mm:ss.fff}] OnMediaEngineEvent: {mediaEvent} param1:{param1} param2:{param2}  ThreadId:{Thread.CurrentThread.ManagedThreadId}");
+#endif
             switch (mediaEvent)
             {
                 case MediaEngineEvent.Error:    // 发生错误 param1=MediaEngineErr 枚举值 param2=Result错误
                     var errorCode = (MediaEngineErr)param1;
-                    Trace.TraceError($"({nameof(MEMediaElement)}) MediaEngineEvent Error: param1={errorCode}({param1}), param2=0x{param2:X8}");
+                    Trace.TraceError($"({nameof(MEMediaElement)}) MediaEngineEvent Error: param1={errorCode}({param1}), param2=0x{param2:X8} ThreadId:{Thread.CurrentThread.ManagedThreadId}");
                     BeginInvokeOnUIThread(() =>
                     {
                         ErrorCode = errorCode;
                         if (errorCode == MediaEngineErr.Decode || errorCode == MediaEngineErr.SourceNotSupported)
                         {
-                            var width = this.ActualWidth <= 0 ? 1280 : (int)this.ActualWidth;
-                            var height = this.ActualHeight <= 0 ? 720 : (int)this.ActualHeight;
+                            var width = (int)this.ActualWidth;
+                            var height = (int)this.ActualHeight;
+                            if (width < 1 || height < 1)
+                            {
+                                width = 1024;
+                                height = 1024;
+                            }
                             var description = $"MFSource: {MFSource.OriginalString}\r\nMediaEngine Error: {errorCode}({(int)errorCode}) param2=0x{param2:X8}";
 
                             RenderBitmapSource(MFExtensions.CreateTextBitmap(description, width, height));
                         }
-
                         MediaEventChanged?.Invoke(this, new MediaChangedEventArgs(mediaEvent, param1, param2));
                     });
                     return;
@@ -941,8 +951,7 @@ namespace SpaceCG.Controls
                     {
                         IsEnded = false;
                         IsPaused = isPaused;
-                        IsPlaying = !IsPaused;
-
+                        IsPlaying = !isPaused;
                         MediaEventChanged?.Invoke(this, new MediaChangedEventArgs(mediaEvent, param1, param2));
                     });
                     return;
@@ -952,7 +961,7 @@ namespace SpaceCG.Controls
                     {
                         IsEnded = true;
                         IsPaused = true;
-                        IsPlaying = !IsPaused;
+                        IsPlaying = false;
                         MediaEventChanged?.Invoke(this, new MediaChangedEventArgs(mediaEvent, param1, param2));
                     });
                     return;
@@ -969,10 +978,9 @@ namespace SpaceCG.Controls
                 case MediaEngineEvent.DurationChange:
                     var duration = _mediaEngineEx.Duration;
                     BeginInvokeOnUIThread(() =>
-                    {
-                        //Duration = TimeSpan.FromSeconds(duration);
-                        if (double.IsNaN(duration) || duration < 0) Duration = TimeSpan.Zero;
-                        else Duration = TimeSpan.FromTicks((long)Math.Round(duration * TimeSpan.TicksPerSecond));
+                    {                        
+                        Duration = double.IsNaN(duration) || duration < 0 ? TimeSpan.Zero : TimeSpan.FromSeconds(duration);
+                        //Duration = double.IsNaN(duration) || duration < 0 ? TimeSpan.Zero : TimeSpan.FromTicks((long)Math.Round(duration * TimeSpan.TicksPerSecond));
                         MediaEventChanged?.Invoke(this, new MediaChangedEventArgs(mediaEvent, param1, param2));
                     });
                     return;
@@ -1047,11 +1055,11 @@ namespace SpaceCG.Controls
 
             return true;
         }
-        /// <summary>视频渲染线程主循环。</summary>
+        /// <summary>视频渲染循环入口：在后台持续检查新帧，并将 MediaEngine 视频帧写入共享纹理。</summary>
         /// <remarks>
-        /// <para>线程通过 OnVideoStreamTick 等待新 PTS，避免重复传输同一帧。</para>
-        /// <para>设备或引擎长期不可用、无视频流时启动空闲计时，超过阈值后自动退出。</para>
-        /// <para>切换媒体源不立即销毁线程，便于复用渲染线程并减少切换开销。</para>
+        /// <para>该循环由 Task(LongRunning) 启动，通过 <see cref="CancellationToken"/> 结束。</para>
+        /// <para>渲染线程生命周期与媒体源切换解耦，换源时不立即销毁线程，等待新源就绪后继续复用。</para>
+        /// <para>纯音频源、设备长期不可用或无有效渲染帧时，空闲超过阈值后自动退出，避免线程空转。</para>
         /// </remarks>
         private void RunVideoRenderLoop(CancellationToken cancellationToken)
         {
@@ -1059,15 +1067,24 @@ namespace SpaceCG.Controls
             Trace.TraceInformation($"{nameof(MEMediaElement)} Start Video Render Thread ({Thread.CurrentThread.ManagedThreadId}) BeginTime:{beginTime:yyyy-MM-dd hh:mm:ss.fff}");
             
             const int WaitMilliseconds = 4;                  // 帧渲染间隔等待时间 ms
-            const int ThreadIdleMilliseconds = 60 * 1000;    // 渲染线程工作空闲时间 ms
+            const int ThreadIdleMilliseconds = 180 * 1000;   // 渲染线程工作空闲时间 ms
 
+            var stopwatch = new Stopwatch();
             long pts = 0, lastPts = long.MinValue;
-            Stopwatch stopwatch = Stopwatch.StartNew();
 
-            // 0.渲染相关设备已释放，长时间没有创建动作，退出渲染线程
-            // 1.媒体源没有 Video 流，且长时间没有渲染动作，退出渲染线程
-            // 2.切换视频源不影响渲染
-            // 3.如果渲染尺寸不一样，则需要重新创建，否则就使用原来的纹理
+            // 0. 渲染设备或 MediaEngine 不可用：
+            //    当 D3D11 设备或 MediaEngine 尚未创建、已释放时，启动空闲计时并继续等待；
+            //    若长时间没有恢复可用状态，则退出渲染线程，避免控件卸载或设备释放后线程常驻空转。
+            // 1. 媒体尚未就绪或没有视频流：
+            //    Duration 无效时仅短等待，等待元数据加载；
+            //    若媒体源没有视频流（如纯音频），则启动空闲计时，超过阈值后退出。
+            // 2. 媒体源切换期间不销毁渲染线程：
+            //    换源时会先停止旧播放并重置状态，Tag 会被置为 false，渲染循环暂不送帧；
+            //    新源 LoadedMetadata 完成后，根据 HasVideo 重新设置 Tag，线程可继续复用。
+            // 3. 渲染尺寸变化的复用策略：
+            //    每帧通过 MediaEngine.GetNativeVideoSize 获取原生视频尺寸；
+            //    若尺寸与当前 DXGI Surface 不一致，则重建共享纹理和 D3D9 RenderTarget；
+            //    尺寸一致时直接复用现有纹理，避免重复创建资源。
             while (!cancellationToken.IsCancellationRequested)
             {
                 if (stopwatch.IsRunning && stopwatch.ElapsedMilliseconds > ThreadIdleMilliseconds) break;
@@ -1077,28 +1094,18 @@ namespace SpaceCG.Controls
                 if (device == null || device.IsDisposed || engine == null || engine.IsDisposed)
                 {
                     if (!stopwatch.IsRunning) stopwatch.Start();
-                    cancellationToken.WaitHandle.WaitOne(WaitMilliseconds);
-                    continue;
-                }
-
-                // 检查渲染前置条件：Loading 或者 IsPaused
-                var duration = engine.Duration;
-                if (double.IsNaN(duration) || duration <= 0)// || engine.IsPaused) // 暂停后 FrameStep 功能会受影响
-                {
-                    cancellationToken.WaitHandle.WaitOne(WaitMilliseconds);
-                    continue;
-                }
-                // 检查渲染前置条件：没有 Video 流，则让渲染线程在指定时间后退出
-                if (!engine.HasVideo())
-                {
-                    if (!stopwatch.IsRunning) stopwatch.Start();
                     cancellationToken.WaitHandle.WaitOne(WaitMilliseconds * 2);
                     continue;
                 }
-                // 检查渲染前置条件：Tag 属性用于最后一次控制是否渲染
-                if (engine.Tag is bool enabledRender && enabledRender == false)
+
+                // 检查渲染前置条件：1.Loading 2.没有 Video 流，则让渲染线程在指定时间后退出
+                // 这里不能把暂停做为前置条件，暂停后 FrameStep 功能会受影响，暂停状态下 Seek 时渲染会受影响
+                // Tag 属性用于最后一次控制是否渲染
+                var duration = engine.Duration;
+                if (double.IsNaN(duration) || duration <= 0 || !engine.HasVideo() || (engine.Tag is bool enabledRender && enabledRender == false)) // || engine.IsPaused)
                 {
-                    cancellationToken.WaitHandle.WaitOne(WaitMilliseconds);
+                    if (!stopwatch.IsRunning) stopwatch.Start();
+                    cancellationToken.WaitHandle.WaitOne(WaitMilliseconds * 2);
                     continue;
                 }
 
@@ -1109,7 +1116,9 @@ namespace SpaceCG.Controls
                     {
                         cancellationToken.WaitHandle.WaitOne(WaitMilliseconds);
                         continue;
-                    }                                        
+                    }
+                    lastPts = pts;
+                    //Trace.WriteLine($"Pts:{pts}");
                 }
                 catch (SharpDX.SharpDXException ex)
                 {
@@ -1117,9 +1126,7 @@ namespace SpaceCG.Controls
                     // Debug.WriteLine($"{nameof(MEMediaElement)} OnVideoStreamTick Exception: {ex.Message}");
                     cancellationToken.WaitHandle.WaitOne(WaitMilliseconds);
                     continue;
-                }
-                lastPts = pts;
-                //Trace.WriteLine($"Pts:{pts}");
+                }               
                 #endregion
 
                 #region 渲染视频帧
@@ -1139,7 +1146,6 @@ namespace SpaceCG.Controls
                 }
                 catch (Exception ex)
                 {
-                    if (!stopwatch.IsRunning) stopwatch.Start();
                     Trace.TraceWarning($"{nameof(MEMediaElement)} {nameof(RenderVideoFrame)} Exception: {ex.Message}");
                     cancellationToken.WaitHandle.WaitOne(WaitMilliseconds);
                 }
@@ -1147,7 +1153,7 @@ namespace SpaceCG.Controls
             }
 
             var useTime = DateTime.Now - beginTime;
-            Trace.TraceInformation($"{nameof(MEMediaElement)} Exited Video Render Thread ({Thread.CurrentThread.ManagedThreadId})，Running {useTime.TotalHours:2F} hours");
+            Trace.TraceInformation($"{nameof(MEMediaElement)} Exited Video Render Thread ({Thread.CurrentThread.ManagedThreadId})，Running {useTime.TotalMinutes} minutes");
         }
         #endregion
 
@@ -1212,7 +1218,7 @@ namespace SpaceCG.Controls
             mediaEngine.SetCurrentTimeEx(position.TotalSeconds, seekMode);
         }
 
-        /// <summary> 向前或向后逐帧移动一帧。 </summary>
+        /// <summary>向前或向后逐帧移动一帧。</summary>
         /// <param name="forward"><c>true</c> 表示前进一帧，<c>false</c> 表示后退一帧。</param>
         /// <remarks>
         /// <para>仅当时长有效、媒体支持暂停和定位时生效。</para>
@@ -1231,20 +1237,26 @@ namespace SpaceCG.Controls
             mediaEngine.FrameStep(forward);
         }
 
-        /// <summary> 使用指定颜色填充当前 D3D RenderTarget 纹理并刷新显示。</summary>
+        /// <summary>使用指定颜色填充当前 D3D RenderTarget 纹理并刷新显示。</summary>
         /// <param name="color">填充颜色。</param>
         /// <remarks>
         /// <para>未创建 D3D 设备时调用会被忽略。</para>
-        /// <para>纹理尺寸取控件实际尺寸；实际尺寸无效时使用 1280x720。</para>
+        /// <para>纹理尺寸取控件实际尺寸；实际尺寸无效时使用 1024x1024。</para>
         /// <para>颜色按预乘 alpha 写入 D3D9 纹理。</para>
         /// </remarks>
         public void RenderColor(System.Windows.Media.Color color)
         {
             var d3d9Device = _d3d9Device;
-            if (d3d9Device == null || d3d9Device.IsDisposed) return;
+            if (d3d9Device == null || d3d9Device.IsDisposed)
+                throw new InvalidOperationException($"操作错误，请先创建 D3D9.Device 对象。");
 
-            var width = this.ActualWidth <= 0 ? 1280 : (int)this.ActualWidth;
-            var height = this.ActualHeight <= 0 ? 720 : (int)this.ActualHeight;
+            var width = (int)this.ActualWidth;
+            var height = (int)this.ActualHeight;
+            if (width < 1 || height < 1)
+            {
+                width = 1024;
+                height = 1024;
+            }
 
             CreateRenderTextures(width, height);
 
@@ -1264,13 +1276,11 @@ namespace SpaceCG.Controls
         /// <summary>将冻结的 <see cref="BitmapSource"/> 像素写入 D3D9 RenderTarget 纹理并显示。</summary>
         /// <param name="bitmapSource">要渲染的位图源，必须是已冻结对象，且尺寸不能超过 D3D9 设备支持的最大纹理尺寸。</param>
         /// <exception cref="ArgumentNullException"><paramref name="bitmapSource"/> 为 <c>null</c> 时抛出。</exception>
-        /// <exception cref="ArgumentException"><paramref name="bitmapSource"/> 未冻结时抛出。</exception>
         /// <exception cref="InvalidOperationException">D3D9 设备尚未创建或已释放时抛出。</exception>
         /// <exception cref="ArgumentOutOfRangeException">位图尺寸无效或超过设备最大纹理尺寸时抛出。</exception>
         public void RenderBitmapSource(BitmapSource bitmapSource)
         {
             if (bitmapSource == null) throw new ArgumentNullException(nameof(bitmapSource));
-            if (!bitmapSource.IsFrozen) throw new ArgumentException("图像源需为冻结对象且无法修改的对象，IsFrozen 为 true.", nameof(bitmapSource));
 
             var d3d9Device = _d3d9Device;
             if (d3d9Device == null || d3d9Device.IsDisposed)
@@ -1310,22 +1320,19 @@ namespace SpaceCG.Controls
 
         /// <summary>从当前 D3D9 RenderTarget 捕获一帧，并转换为冻结的 <see cref="BitmapSource"/>。</summary>
         /// <returns>捕获成功时返回冻结位图；无有效纹理或转换失败时返回 <c>null</c>。</returns>
-        /// <exception cref="InvalidOperationException">D3D9 设备或 RenderTarget 纹理尚未创建、已释放或尺寸无效时抛出。</exception>
         public BitmapSource CaptureCurrentFrame()
         {
             var d3dDevice = _d3d9Device;
             var d3d9RTTexture = _d3d9RTTexture;
-            if (d3dDevice == null || d3dDevice.IsDisposed)
-                throw new InvalidOperationException($"操作错误，请先创建 D3D9.Device 对象。");
-            if (d3d9RTTexture == null || d3d9RTTexture.IsDisposed)
-                throw new InvalidOperationException($"操作错误，请先创建 D3D9.Texture 对象。");
+            if (d3dDevice == null || d3dDevice.IsDisposed) return null;            
+            if (d3d9RTTexture == null || d3d9RTTexture.IsDisposed) return null;
 
             var des = d3d9RTTexture.GetLevelDescription(0);
             var width = des.Width;
             var height = des.Height;
             if (width < 1 || height < 1) return null;
 
-            using (var d3d9RTSurface = _d3d9RTTexture.GetSurfaceLevel(0))
+            using (var d3d9RTSurface = d3d9RTTexture.GetSurfaceLevel(0))
             {
                 using (var offscreenSurface = D3D9.Surface.CreateOffscreenPlainEx((D3D9.DeviceEx)d3dDevice, width, height, D3D9.Format.A8R8G8B8, D3D9.Pool.SystemMemory, D3D9.Usage.None))
                 {
@@ -1361,14 +1368,12 @@ namespace SpaceCG.Controls
 
             var d3dDevice = _d3d9Device;
             var d3d9RTTexture = _d3d9RTTexture;
-            if (d3dDevice == null || d3dDevice.IsDisposed)
-                throw new InvalidOperationException($"操作错误，请先创建 D3D9.Device 对象。");
-            if (d3d9RTTexture == null || d3d9RTTexture.IsDisposed)
-                throw new InvalidOperationException($"操作错误，请先创建 D3D9.Texture 对象。");
+            if (d3dDevice == null || d3dDevice.IsDisposed) return false;
+            if (d3d9RTTexture == null || d3d9RTTexture.IsDisposed) return false;
 
-            var des = d3d9RTTexture.GetLevelDescription(0);
-            var width = des.Width;
-            var height = des.Height;
+            var description = d3d9RTTexture.GetLevelDescription(0);
+            var width = description.Width;
+            var height = description.Height;
             if (width < 1 || height < 1) return false;
 
             var imageFormat = D3D9.ImageFileFormat.Png;

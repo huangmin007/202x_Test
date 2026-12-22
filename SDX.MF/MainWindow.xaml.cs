@@ -9,6 +9,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using NModbus;
 using NModbus.Serial;
 using SharpDX.Direct3D11;
@@ -203,6 +204,11 @@ namespace SDX.MF
                     var bmp = meElement.CaptureCurrentFrame();
                     Image_test.Source = bmp;
                     //bmp.Save("D:/test.png");
+                    break;
+
+                case Key.P:
+                    if (Image_test.Source is BitmapSource bs)
+                        meElement.RenderBitmapSource(bs);
                     break;
             }
         }

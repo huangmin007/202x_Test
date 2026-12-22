@@ -24,12 +24,12 @@ namespace SpaceCG.Controls
         /// <summary>
         /// 优先选择 NVIDIA 适配器，未找到时回退到适配器 0。
         /// </summary>
-        Nvidia,
+        NVIDIA,
 
         /// <summary>
         /// 优先选择 AMD 适配器，未找到时回退到适配器 0。
         /// </summary>
-        Amd,
+        AMD,
 
         /// <summary>
         /// 优先选择 Intel 适配器，未找到时回退到适配器 0。

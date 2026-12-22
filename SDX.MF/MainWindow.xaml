@@ -14,9 +14,25 @@
         C:\Users\Public\Music\281089.mp3
         -->
         <TextBlock Text="Hello World" FontSize="32" HorizontalAlignment="Center" VerticalAlignment="Center" />
-        <sp:MEMediaElement Margin="10" Name="meElement" EnableTimeUpdate="False" MFSource="D:\Videos\TestVideo\WfeVngW_4k_full_.mp4" AdapterSelection="Auto" AutoPlay="True" Loop="True" TimelineMarkerTimer="1.0" RealTimeMode="False"  />
+        <sp:MEMediaElement Margin="10" Name="meElement" EnableTimeUpdate="False"  AdapterSelection="Default" AutoPlay="True" Loop="True" 
+                           MFSource="https://h66.net.cn/1_1.mp4" />
 
-        <Image Margin="200" Name="Image_test" Source="https://h66.net.cn/api/projects/demo/inline/cccff119322940f8913b1b91c0a3e2dd_" />
+        <Image Margin="200" Name="Image_test" Source="https://h66.net.cn/api/projects/demo/inline/cccff119322940f8913b1b91c0a3e2dd" />
+<!--
+        <MediaElement Name="myMediaElement" >
+            <MediaElement.Triggers>
+                <EventTrigger RoutedEvent="MediaElement.Loaded">
+                    <EventTrigger.Actions>
+                        <BeginStoryboard>
+                            <Storyboard>
+                                <MediaTimeline Source="D:\\Videos\\TestVideo\\1欣旺达尾厅欣向未来-0607-H265(5W码率).mp4" Storyboard.TargetName="myMediaElement" RepeatBehavior="Forever" />
+                            </Storyboard>
+                        </BeginStoryboard>
+                    </EventTrigger.Actions>
+                </EventTrigger>
+            </MediaElement.Triggers>
+        </MediaElement>
+-->
         <StackPanel Orientation="Vertical" Margin="0" HorizontalAlignment="Left">
             <StackPanel.Resources>
                 <Style TargetType="Label">
@@ -30,6 +46,12 @@
             <Label Content="{Binding Muted, ElementName=meElement}" ContentStringFormat="Muted: {0}" />
             <Label Content="{Binding Volume, ElementName=meElement}" ContentStringFormat="Volume: {0}" />
             <Label Content="{Binding PlaybackRate, ElementName=meElement}" ContentStringFormat="PlaybackRate: {0}" />
+            <Label Content="{Binding Balance, ElementName=meElement}" ContentStringFormat="Balance: {0}" />
+            <Label Content="{Binding TimelineMarkerTimer, ElementName=meElement}" ContentStringFormat="TimelineMarkerTimer: {0}" />
+            <Label Content="{Binding RealTimeMode, ElementName=meElement}" ContentStringFormat="RealTimeMode: {0}" />
+            <Label Content="{Binding EnableTimeUpdate, ElementName=meElement}" ContentStringFormat="EnableTimeUpdate: {0}" />
+            <Label Content="{Binding AdapterSelection, ElementName=meElement}" ContentStringFormat="AdapterSelection: {0}" />
+            
             <Label Content="{Binding IsEnded, ElementName=meElement}" ContentStringFormat="IsEnded: {0}" />
             <Label Content="{Binding IsPaused, ElementName=meElement}" ContentStringFormat="IsPaused: {0}" />
             <Label Content="{Binding IsPlaying, ElementName=meElement}" ContentStringFormat="IsPlaying: {0}" />
@@ -40,10 +62,12 @@
             <Label Content="{Binding PixelWidth, ElementName=meElement}" ContentStringFormat="PixelWidth: {0}" />
             <Label Content="{Binding PixelHeight, ElementName=meElement}" ContentStringFormat="PixelHeight: {0}" />
             <Label Content="{Binding FrameRate, ElementName=meElement}" ContentStringFormat="FrameRate: {0}" />
+            <Label Content="{Binding NumberOfStreams, ElementName=meElement}" ContentStringFormat="NumberOfStreams: {0}" />
+            
             <Label Content="{Binding CanSeek, ElementName=meElement}" ContentStringFormat="CanSeek: {0}" />
             <Label Content="{Binding CanPause, ElementName=meElement}" ContentStringFormat="CanPause: {0}" />
-            <Label Content="{Binding NumberOfStreams, ElementName=meElement}" ContentStringFormat="NumberOfStreams: {0}" />
-            <Label Content="{Binding AdapterSelection, ElementName=meElement}" ContentStringFormat="AdapterSelection: {0}" />
+            <Label Content="{Binding IsLiveSource, ElementName=meElement}" ContentStringFormat="IsLiveSource: {0}" />
+            <Label Content="{Binding HasSlowSeek, ElementName=meElement}" ContentStringFormat="HasSlowSeek: {0}" />
             <Label Content="{Binding ErrorCode, ElementName=meElement}" ContentStringFormat="ErrorCode: {0}" />
         </StackPanel>
     </Grid>
