@@ -455,7 +455,7 @@ namespace SpaceCG.Controls
 
             if (!DesignerProperties.GetIsInDesignMode(this))
             {
-                CreateD3DDevices(AdapterSelection.GetAdapterIndex());
+                CreateD3DDevices();
                 OpenMediaSource();
             }
         }
@@ -552,11 +552,12 @@ namespace SpaceCG.Controls
         #region CreateD3DDevices/CreateRenderTextures/StartRenderThread & DisposeResources
         /// <summary>确保创建指定适配器上的 D3D9/D3D11 设备、DXGI 管理器和 MediaEngine。</summary>
         /// <remarks>如果当前设备已位于同一适配器，则直接返回；切换适配器时会先释放旧设备。</remarks>
-        private void CreateD3DDevices(int adapterIndex)
+        private void CreateD3DDevices()
         {
-            if (adapterIndex < 0 || adapterIndex >= MFExtensions._direct3DEx.AdapterCount)
-                throw new ArgumentOutOfRangeException(nameof(adapterIndex));
+            if (!Enum.IsDefined(typeof(AdapterSelectionMode), AdapterSelection))
+                AdapterSelection = AdapterSelectionMode.Default;
 
+            int adapterIndex = AdapterSelection.GetAdapterIndex();
             if (_d3d9Device != null && !_d3d9Device.IsDisposed)
             {
                 var d3d9AdapterIndex = _d3d9Device.CreationParameters.AdapterOrdinal;
@@ -586,7 +587,6 @@ namespace SpaceCG.Controls
             using (var meFactory = new MediaEngineClassFactory())
             {
                 using (var mediaEngine = new MediaEngine(meFactory, attributes, MediaEngineCreateFlags.None, OnMediaEngineEvent))
-                //using (var mediaEngine = new MediaEngine(factory, attributes, MediaEngineCreateFlags.RealTimeMode, OnMediaEngineEvent))
                 {
                     _mediaEngineEx = mediaEngine.QueryInterface<MediaEngineEx>();
                 }
@@ -716,9 +716,7 @@ namespace SpaceCG.Controls
             // 预览视频帧
             if (filePath.IsVideoExtension())
             {
-                // 创建设备
-                CreateD3DDevices(AdapterSelection.GetAdapterIndex());
-
+                CreateD3DDevices();
                 ApplyEngineSettings(filePath);
 
                 _mediaEngineEx.AutoPlay = false;
@@ -801,7 +799,7 @@ namespace SpaceCG.Controls
             var source = MFSource.IsFile ? MFSource.LocalPath : MFSource.IsAbsoluteUri ? MFSource.AbsoluteUri : MFSource.OriginalString;
             Trace.TraceInformation($"{nameof(OpenMediaSource)}:\"{source}\"");
 
-            CreateD3DDevices(AdapterSelection.GetAdapterIndex());
+            CreateD3DDevices();
             if (_mediaEngineEx != null && !_mediaEngineEx.IsDisposed) _mediaEngineEx.Pause();
 
             // 本地文件

@@ -12,6 +12,9 @@ using System.Diagnostics;
 using SharpDX.Direct3D;
 using SharpDX.Direct3D11;
 using SharpDX.Win32;
+using System.Text;
+using System.Security.Policy;
+using System.Numerics;
 
 namespace SpaceCG.Extensions
 {
@@ -82,7 +85,6 @@ namespace SpaceCG.Extensions
         /// </remarks>
         public static int GetAdapterIndex(this AdapterSelectionMode mode)
         {
-            var _direct3DEx = DxResourceExtensions._direct3DEx;
             var adapterCount = _direct3DEx.AdapterCount;
 
             switch (mode)
@@ -334,6 +336,51 @@ namespace SpaceCG.Extensions
             }
 
             return 0;
+        }
+
+        public static string GetGuidFourCC(this Guid guid)
+        {
+            var byteArray = guid.ToByteArray();
+            return Encoding.UTF8.GetString(byteArray, 0, 4);
+        }
+
+        public static Guid GetVideoFormat(string url)
+        {
+            using (var resolver = new SourceResolver())
+            {
+                using (var obj = resolver.CreateObjectFromURL(url, SourceResolverFlags.MediaSource))
+                {
+                    var source = obj as MediaSource;
+                    if (source == null) throw new InvalidOperationException("SourceResolver 未返回 MediaSource");
+
+                    source.CreatePresentationDescriptor(out var pd);
+                    using(pd)
+                    {
+                        for (int i = 0; i < pd.StreamDescriptorCount; i++)
+                        {
+                            pd.GetStreamDescriptorByIndex(i, out _, out var sd);
+                            using (sd)
+                            {
+                                var handler = sd.MediaTypeHandler;
+                                using (var mt = handler.GetMediaTypeByIndex(0)) // native type，未协商
+                                {
+                                    var major = mt.Get<Guid>(MediaTypeAttributeKeys.MajorType);
+                                    var sub = mt.Get<Guid>(MediaTypeAttributeKeys.Subtype);
+                                    
+                                    if (major == MediaTypeGuids.Video)
+                                    {
+                                    }
+                                    else if (major == MediaTypeGuids.Audio)
+                                    {
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                return VideoFormatGuids.H264;
+            }
         }
 
         #region String Extensions

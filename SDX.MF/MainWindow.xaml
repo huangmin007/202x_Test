@@ -15,10 +15,12 @@
         -->
         <TextBlock Text="Hello World" FontSize="32" HorizontalAlignment="Center" VerticalAlignment="Center" />
         <sp:MEMediaElement Margin="10" Name="meElement" EnableTimeUpdate="False"  AdapterSelection="Default" AutoPlay="True" Loop="True" 
-                           MFSource="https://h66.net.cn/1_1.mp4" />
+                           MFSource="" />
 
         <Image Margin="200" Name="Image_test" Source="https://h66.net.cn/api/projects/demo/inline/cccff119322940f8913b1b91c0a3e2dd" />
-<!--
+
+        <sp:SRMediaElement MFSource="D:\Videos\TestVideo\4K_Alpha.mov" />
+        <!--
         <MediaElement Name="myMediaElement" >
             <MediaElement.Triggers>
                 <EventTrigger RoutedEvent="MediaElement.Loaded">
