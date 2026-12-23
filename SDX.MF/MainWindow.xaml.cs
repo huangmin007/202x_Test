@@ -180,7 +180,7 @@ namespace SDX.MF
                     break;
 
                 case Key.E:
-                    meElement.Seek(TimeSpan.FromSeconds(1.0));
+                    meElement.Seek(TimeSpan.FromSeconds(3.0));
                     break;
 
                 case Key.W:
@@ -207,8 +207,9 @@ namespace SDX.MF
                     break;
 
                 case Key.P:
-                    if (Image_test.Source is BitmapSource bs)
-                        meElement.RenderBitmapSource(bs);
+                    //if (Image_test.Source is BitmapSource bs)
+                    //    meElement.RenderBitmapSource(bs);
+                    meElement.CancelTimelineMarkerTimer();
                     break;
             }
         }
@@ -227,6 +228,8 @@ namespace SDX.MF
 
             var uri = new Uri($"https://h66.net/1.mp4/1.jpg");
             Trace.WriteLine($"{uri.IsFile},,{uri.LocalPath},,{uri.AbsoluteUri}");
+
+            meElement.MarkerTimes.AddRange(new double[] { 2.0, 4.5, 5.5 });
 
             using (var direct3D = new Direct3DEx())
             {

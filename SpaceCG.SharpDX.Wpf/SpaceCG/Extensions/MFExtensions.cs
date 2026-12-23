@@ -13,8 +13,6 @@ using SharpDX.Direct3D;
 using SharpDX.Direct3D11;
 using SharpDX.Win32;
 using System.Text;
-using System.Security.Policy;
-using System.Numerics;
 
 namespace SpaceCG.Extensions
 {

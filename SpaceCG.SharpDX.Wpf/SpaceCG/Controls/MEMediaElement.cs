@@ -1,20 +1,21 @@
 ﻿using System;
+using System.IO;
+using System.Diagnostics;
+using System.Threading;
 using System.Threading.Tasks;
+using System.ComponentModel;
+using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using SharpDX.Win32;
 using SharpDX.MediaFoundation;
+using SharpDX.Mathematics.Interop;
 using D3D9 = SharpDX.Direct3D9;
 using D3D11 = SharpDX.Direct3D11;
-using System.Threading;
-using System.IO;
-using System.Windows.Media;
-using System.ComponentModel;
 using SpaceCG.Extensions;
-using System.Diagnostics;
-using System.Windows.Media.Imaging;
-using SharpDX.Mathematics.Interop;
-using SharpDX.Win32;
 
 namespace SpaceCG.Controls
 {
@@ -57,9 +58,9 @@ namespace SpaceCG.Controls
         public static readonly DependencyProperty AutoPlayProperty = DependencyProperty.Register(nameof(AutoPlay), typeof(bool), typeof(MEMediaElement), new PropertyMetadata(true, (d, e) =>
         {
             var element = (MEMediaElement)d;
-            var mediaEngineEx = element._mediaEngineEx;
-            if (mediaEngineEx != null && !mediaEngineEx.IsDisposed)
-                mediaEngineEx.AutoPlay = (bool)e.NewValue;
+            var mediaEngine = element._mediaEngineEx;
+            if (mediaEngine != null && !mediaEngine.IsDisposed)
+                mediaEngine.AutoPlay = (bool)e.NewValue;
         }));
         /// <summary>获取或设置媒体加载完成后是否自动播放。</summary>
         /// <remarks>默认值为 <c>true</c>。若媒体引擎已创建，修改该属性会同步应用到 MediaEngine。</remarks>
@@ -72,9 +73,9 @@ namespace SpaceCG.Controls
         public static readonly DependencyProperty LoopProperty = DependencyProperty.Register(nameof(Loop), typeof(bool), typeof(MEMediaElement), new PropertyMetadata(true, (d, e) =>
         {
             var element = (MEMediaElement)d;
-            var mediaEngineEx = element._mediaEngineEx;
-            if (mediaEngineEx != null && !mediaEngineEx.IsDisposed)
-                mediaEngineEx.Loop = (bool)e.NewValue;
+            var mediaEngine = element._mediaEngineEx;
+            if (mediaEngine != null && !mediaEngine.IsDisposed)
+                mediaEngine.Loop = (bool)e.NewValue;
         }));
         /// <summary>获取或设置是否循环播放。</summary>
         /// <remarks>默认值为 <c>true</c>。循环播放时 MediaEngine 通常不会发送 <see cref="MediaEngineEvent.Ended"/> 事件。</remarks>
@@ -87,9 +88,9 @@ namespace SpaceCG.Controls
         public static readonly DependencyProperty MutedProperty = DependencyProperty.Register(nameof(Muted), typeof(bool), typeof(MEMediaElement), new PropertyMetadata(false, (d, e) =>
         {
             var element = (MEMediaElement)d;
-            var mediaEngineEx = element._mediaEngineEx;
-            if (mediaEngineEx != null && !mediaEngineEx.IsDisposed)
-                mediaEngineEx.Muted = (bool)e.NewValue;
+            var mediaEngine = element._mediaEngineEx;
+            if (mediaEngine != null && !mediaEngine.IsDisposed)
+                mediaEngine.Muted = (bool)e.NewValue;
         }));
         /// <summary>获取或设置媒体是否静音。</summary>
         public bool Muted
@@ -102,9 +103,9 @@ namespace SpaceCG.Controls
         public static readonly DependencyProperty VolumeProperty = DependencyProperty.Register(nameof(Volume), typeof(double), typeof(MEMediaElement), new PropertyMetadata(1.0, (d, e) =>
         {
             var element = (MEMediaElement)d;
-            var mediaEngineEx = element._mediaEngineEx;
-            if (mediaEngineEx != null && !mediaEngineEx.IsDisposed)
-                mediaEngineEx.Volume = (double)e.NewValue;
+            var mediaEngine = element._mediaEngineEx;
+            if (mediaEngine != null && !mediaEngine.IsDisposed)
+                mediaEngine.Volume = (double)e.NewValue;
         }, (d, bv) => Math.Max(0.0, Math.Min(1.0, (double)bv))));
         /// <summary>获取或设置媒体音量。</summary>
         /// <remarks>有效范围为 0.0~1.0；赋值时会被自动限制到该范围内。</remarks>
@@ -117,9 +118,9 @@ namespace SpaceCG.Controls
         public static readonly DependencyProperty PlaybackRateProperty = DependencyProperty.Register(nameof(PlaybackRate), typeof(double), typeof(MEMediaElement), new PropertyMetadata(1.0, (d, e) =>
         {
             var element = (MEMediaElement)d;
-            var mediaEngineEx = element._mediaEngineEx;
-            if (mediaEngineEx != null && !mediaEngineEx.IsDisposed)
-                mediaEngineEx.PlaybackRate = (double)e.NewValue;
+            var mediaEngine = element._mediaEngineEx;
+            if (mediaEngine != null && !mediaEngine.IsDisposed)
+                mediaEngine.PlaybackRate = (double)e.NewValue;
         }, (d, bv) => Math.Max(-3.0, Math.Min(3.0, (double)bv))));
         /// <summary>获取或设置播放速率。</summary>
         /// <remarks>
@@ -135,9 +136,9 @@ namespace SpaceCG.Controls
         public static readonly DependencyProperty BalanceProperty = DependencyProperty.Register(nameof(Balance), typeof(double), typeof(MEMediaElement), new PropertyMetadata(0.0, (d, e) =>
         {
             var element = (MEMediaElement)d;
-            var mediaEngineEx = element._mediaEngineEx;
-            if (mediaEngineEx != null && !mediaEngineEx.IsDisposed)
-                mediaEngineEx.Balance = (double)e.NewValue;
+            var mediaEngine = element._mediaEngineEx;
+            if (mediaEngine != null && !mediaEngine.IsDisposed)
+                mediaEngine.Balance = (double)e.NewValue;
         }, (d, bv) => Math.Max(-1.0, Math.Min(1.0, (double)bv))));
         /// <summary>获取或设置左右声道平衡。</summary>
         /// <remarks>-1 表示左声道满、右声道静音；1 表示右声道满、左声道静音；0 表示均衡。</remarks>
@@ -150,21 +151,24 @@ namespace SpaceCG.Controls
         public static readonly DependencyProperty TimelineMarkerTimerProperty = DependencyProperty.Register(nameof(TimelineMarkerTimer), typeof(double), typeof(MEMediaElement), new PropertyMetadata(double.NaN, (d, e) =>
         {
             var element = (MEMediaElement)d;
-            var mediaEngineEx = element._mediaEngineEx;
-            if (mediaEngineEx != null && !mediaEngineEx.IsDisposed)
+            var mediaEngine = element._mediaEngineEx;
+            if (mediaEngine != null && !mediaEngine.IsDisposed)
             {
                 var markerTimer = (double)e.NewValue;
-                if (element.Duration > TimeSpan.Zero && !double.IsNaN(markerTimer) && markerTimer > 0)
+                try
                 {
-                    mediaEngineEx.TimelineMarkerTimer = (double)e.NewValue;
+                    if (element.Duration > TimeSpan.Zero && !double.IsNaN(markerTimer) && markerTimer > 0)
+                        mediaEngine.TimelineMarkerTimer = (double)e.NewValue;
+                    else
+                        mediaEngine.CancelTimelineMarkerTimer();
                 }
-                else
+                catch (Exception ex)
                 {
-                    mediaEngineEx.CancelTimelineMarkerTimer();
+                    Trace.TraceWarning($"{nameof(MEMediaElement)} TimelineMarkerTimer Exception: {ex.Message}");
                 }
             }
         }));
-        /// <summary>获取或设置时间线标记的触发时间。</summary>
+        /// <summary>获取或设置时间线下一个标记的触发时间。</summary>
         /// <remarks>
         /// <para>单位为秒；<see cref="double.NaN"/> 表示未设置标记。</para>
         /// <para>播放位置到达标记时间时，MediaEngine 会发送 <see cref="MediaEngineEvent.TimelineMarker"/> 事件。</para>
@@ -191,9 +195,9 @@ namespace SpaceCG.Controls
         public static readonly DependencyProperty EnableTimeUpdateProperty = DependencyProperty.Register(nameof(EnableTimeUpdate), typeof(bool), typeof(MEMediaElement), new PropertyMetadata(false, (d, e) =>
         {
             var element = (MEMediaElement)d;
-            var mediaEngineEx = element._mediaEngineEx;
-            if (mediaEngineEx != null && !mediaEngineEx.IsDisposed)
-                mediaEngineEx.EnableTimeUpdateTimer(new RawBool((bool)e.NewValue));
+            var mediaEngine = element._mediaEngineEx;
+            if (mediaEngine != null && !mediaEngine.IsDisposed)
+                mediaEngine.EnableTimeUpdateTimer(new RawBool((bool)e.NewValue));
         }));
         /// <summary>获取或设置是否启用 MediaEngine 的 TimeUpdate 定时器。默认值为 <c>false</c>。</summary>
         /// <remarks>为 <c>false</c> 时，控件仍会在 UI 合成周期中合成 TimeUpdate 通知。</remarks>
@@ -405,6 +409,9 @@ namespace SpaceCG.Controls
         // 视频送帧线程及其取消标记。
         private Task _renderTask;
         private CancellationTokenSource _renderCts;
+
+        /// <summary>待触发的 <see cref="TimelineMarkerTimer"/> 集合。</summary>
+        public readonly List<double> MarkerTimes = new List<double>(16);
         #endregion
 
         /// <summary>类型初始化：确保 MediaFoundation 已启动，并在进程退出时清理。</summary>
@@ -750,6 +757,7 @@ namespace SpaceCG.Controls
 
             Duration = TimeSpan.Zero;
             CurrentTime = TimeSpan.Zero;
+            TimelineMarkerTimer = double.NaN;
 
             CanSeek = false;
             CanPause = false;
@@ -759,7 +767,9 @@ namespace SpaceCG.Controls
             ErrorCode = MediaEngineErr.Noerror;
 
             if (_mediaEngineEx != null && !_mediaEngineEx.IsDisposed)
+            {
                 _mediaEngineEx.Tag = false;
+            }
         }
         /// <summary>将控件的播放参数应用到 MediaEngine，并设置源字符串。</summary>
         /// <remarks>RealTimeMode 只对下一次 Source/Load 生效；本方法调用后仍需显式调用 Load。</remarks>
@@ -777,10 +787,10 @@ namespace SpaceCG.Controls
             _mediaEngineEx.Loop = Loop;
             _mediaEngineEx.Muted = Muted;
             _mediaEngineEx.Volume = Volume;
-            _mediaEngineEx.Source = source;   // Set Source
             _mediaEngineEx.Balance = Balance;
             _mediaEngineEx.AutoPlay = AutoPlay;
             _mediaEngineEx.PlaybackRate = PlaybackRate;
+            _mediaEngineEx.Source = source;   // Set Source
         }
         #endregion
 
@@ -863,6 +873,7 @@ namespace SpaceCG.Controls
             PixelHeight = height;
             FrameRate = frameRate;
             NumberOfStreams = numberOfStreams;
+            engine.Tag = hasVideo;  // 允许渲染
 
             IsEnded = false;
             IsPaused = true;
@@ -883,16 +894,6 @@ namespace SpaceCG.Controls
                 HasSlowSeek = (characteristics & MediaSourceCharacteristics.HasSlowSeek) != 0;
             } 
             catch { }
-            
-            // 加载完成后才能设置的属性
-            try
-            {
-                engine.Tag = hasVideo;  // 允许渲染
-                if (!double.IsNaN(TimelineMarkerTimer) && TimelineMarkerTimer > 0)
-                    engine.TimelineMarkerTimer = TimelineMarkerTimer;
-                else
-                    engine.CancelTimelineMarkerTimer();
-            } catch { }
 
             // 检查是否启动渲染线程
             if (AutoPlay && hasVideo) StartRenderThread();
@@ -905,8 +906,10 @@ namespace SpaceCG.Controls
         /// </remarks>
         private void OnMediaEngineEvent(MediaEngineEvent mediaEvent, long param1, int param2)
         {
+            var duration = _mediaEngineEx.Duration;
+            var currentTime = _mediaEngineEx.CurrentTime;
 #if DEBUG
-            Trace.WriteLine($"[{DateTime.Now:hh:mm:ss.fff}] OnMediaEngineEvent: {mediaEvent} param1:{param1} param2:{param2}  ThreadId:{Thread.CurrentThread.ManagedThreadId}");
+            Trace.WriteLine($"[{DateTime.Now:hh:mm:ss.fff}] OnMediaEngineEvent: {mediaEvent} param1:{param1} param2:{param2} Time:{currentTime}/{duration} ThreadId:{Thread.CurrentThread.ManagedThreadId}");
 #endif
             switch (mediaEvent)
             {
@@ -933,7 +936,7 @@ namespace SpaceCG.Controls
                     });
                     return;
 
-                case MediaEngineEvent.LoadedMetadata:   // 已加载足够数据，可确定时长与尺寸                    
+                case MediaEngineEvent.LoadedMetadata:   // 已加载足够数据，可确定时长与尺寸
                     BeginInvokeOnUIThread(() =>
                     {
                         OnLoadedMetadata();
@@ -950,6 +953,11 @@ namespace SpaceCG.Controls
                         IsEnded = false;
                         IsPaused = isPaused;
                         IsPlaying = !isPaused;
+                        if (mediaEvent == MediaEngineEvent.Play)
+                        {
+                            TimelineMarkerTimer = GetNextMarkerTime(currentTime, duration);
+                            //Trace.WriteLine($"[{DateTime.Now:hh:mm:ss.fff}]>>{TimelineMarkerTimer} >>> {_mediaEngineEx.TimelineMarkerTimer}");
+                        }
                         MediaEventChanged?.Invoke(this, new MediaChangedEventArgs(mediaEvent, param1, param2));
                     });
                     return;
@@ -964,7 +972,7 @@ namespace SpaceCG.Controls
                     });
                     return;
 
-                case MediaEngineEvent.FirstFrameReady:  // 首帧就绪，可呈现
+                case MediaEngineEvent.FirstFrameReady:  // 首帧就绪，可呈现，在没有自动播放时，手动渲染一帧显示
                     var autoPlay = _mediaEngineEx.AutoPlay;
                     BeginInvokeOnUIThread(() =>
                     {
@@ -974,11 +982,26 @@ namespace SpaceCG.Controls
                     return;
 
                 case MediaEngineEvent.DurationChange:
-                    var duration = _mediaEngineEx.Duration;
                     BeginInvokeOnUIThread(() =>
                     {                        
                         Duration = double.IsNaN(duration) || duration < 0 ? TimeSpan.Zero : TimeSpan.FromSeconds(duration);
                         //Duration = double.IsNaN(duration) || duration < 0 ? TimeSpan.Zero : TimeSpan.FromTicks((long)Math.Round(duration * TimeSpan.TicksPerSecond));
+                        MediaEventChanged?.Invoke(this, new MediaChangedEventArgs(mediaEvent, param1, param2));
+                    });
+                    return;
+
+                case MediaEngineEvent.Seeked:
+                case MediaEngineEvent.TimelineMarker:
+                    BeginInvokeOnUIThread(() =>
+                    {                        
+                        if (mediaEvent == MediaEngineEvent.TimelineMarker)  // 获取下一个标识时间
+                        {
+                            var markerTime = TimelineMarkerTimer;  // 如果提前了几帧或是几十毫秒触发时，修正计算时间
+                            if (!double.IsNaN(markerTime) && currentTime < markerTime)
+                                currentTime = markerTime;
+                        }
+
+                        TimelineMarkerTimer = GetNextMarkerTime(currentTime, duration);
                         MediaEventChanged?.Invoke(this, new MediaChangedEventArgs(mediaEvent, param1, param2));
                     });
                     return;
@@ -1160,7 +1183,8 @@ namespace SpaceCG.Controls
         /// <remarks>图片源、已错误媒体源或尚未创建 MediaEngine 时，调用会被忽略。</remarks>
         public void Play()
         {
-            if (MFSource != null && MFSource.IsFile && MFSource.LocalPath.IsImageExtension()) return;
+            if (MFSource == null || string.IsNullOrWhiteSpace(MFSource.OriginalString)) return;
+            if (MFSource.IsFile && MFSource.LocalPath.IsImageExtension()) return;
             if (ErrorCode == MediaEngineErr.Decode || ErrorCode == MediaEngineErr.SourceNotSupported) return;
 
             var mediaEngine = _mediaEngineEx;
@@ -1215,7 +1239,6 @@ namespace SpaceCG.Controls
 
             mediaEngine.SetCurrentTimeEx(position.TotalSeconds, seekMode);
         }
-
         /// <summary>向前或向后逐帧移动一帧。</summary>
         /// <param name="forward"><c>true</c> 表示前进一帧，<c>false</c> 表示后退一帧。</param>
         /// <remarks>
@@ -1235,34 +1258,36 @@ namespace SpaceCG.Controls
             mediaEngine.FrameStep(forward);
         }
 
-        /// <summary>使用指定颜色填充当前 D3D RenderTarget 纹理并刷新显示。</summary>
-        /// <param name="color">填充颜色。</param>
-        /// <remarks>
-        /// <para>未创建 D3D 设备时调用会被忽略。</para>
-        /// <para>纹理尺寸取控件实际尺寸；实际尺寸无效时使用 1024x1024。</para>
-        /// <para>颜色按预乘 alpha 写入 D3D9 纹理。</para>
-        /// </remarks>
-        public void RenderColor(System.Windows.Media.Color color)
+        /// <summary>使用指定颜色填充当前 D3D9 RenderTarget 纹理并刷新显示。</summary>
+        /// <param name="color">填充颜色（ARGB）；其 RGB 分量会按 <c>color.A</c> 预乘后写入纹理。</param>
+        /// <param name="width">目标纹理宽度（像素）；小于 1 时回退到控件实际宽度，实际宽度仍无效时使用 1024。默认值为 0。</param>
+        /// <param name="height">目标纹理高度（像素）；小于 1 时回退到控件实际高度，实际高度仍无效时使用 1024。默认值为 0。</param>
+        /// <exception cref="InvalidOperationException">D3D9 设备尚未创建或已释放时抛出。</exception>
+        /// <exception cref="ArgumentOutOfRangeException">最终纹理尺寸超出 D3D9 设备支持的最大纹理尺寸时抛出。</exception>
+        public void RenderColor(Color color, int width = 0, int height = 0)
         {
             var d3d9Device = _d3d9Device;
             if (d3d9Device == null || d3d9Device.IsDisposed)
                 throw new InvalidOperationException($"操作错误，请先创建 D3D9.Device 对象。");
 
-            var width = (int)this.ActualWidth;
-            var height = (int)this.ActualHeight;
             if (width < 1 || height < 1)
             {
-                width = 1024;
-                height = 1024;
+                width = (int)this.ActualWidth;
+                height = (int)this.ActualHeight;
+                if (width < 1 || height < 1)
+                {
+                    width = 1024;
+                    height = 1024;
+                }
             }
 
             CreateRenderTextures(width, height);
 
             // 预乘 alpha（premultiplied）
             byte a = color.A;
-            byte r = (byte)(color.R * a / 255);
-            byte g = (byte)(color.G * a / 255);
-            byte b = (byte)(color.B * a / 255);
+            byte r = (byte)(color.R * a / 255.0);
+            byte g = (byte)(color.G * a / 255.0);
+            byte b = (byte)(color.B * a / 255.0);
 
             using (var d3d9Surface = _d3d9RTTexture.GetSurfaceLevel(0))
             {
@@ -1403,6 +1428,50 @@ namespace SpaceCG.Controls
             }
         }
 
+        /// <summary>查找 <see cref="MarkerTimes"/> 中落在 (currentTime, duration] 区间内的最近一个时间线标记时刻（秒）。</summary>
+        /// <param name="currentTime">参考播放位置（秒）；只返回严格晚于该值的标记，传入 <see cref="double.NaN"/> 或负值返回 <see cref="double.NaN"/>。</param>
+        /// <param name="duration">媒体时长上界（秒）；超过该值的标记不会触发而被忽略，传入 <see cref="double.NaN"/> 或非正值返回 <see cref="double.NaN"/>。</param>
+        /// <returns>满足 <c>currentTime &lt; value &lt;= duration</c> 的最小有效标记时刻（单位：秒）；集合为空、区间内无有效标记或入参无效时返回 <see cref="double.NaN"/>。</returns>
+        /// <remarks>
+        /// <para>时间复杂度 O(n)，n 为 <see cref="MarkerTimes"/> 的元素个数；不要求集合有序，遍历时忽略 <see cref="double.NaN"/> 及负值。</para>
+        /// <para>本方法只做纯查找，不访问 MediaEngine、不修改集合，也不设置 <see cref="TimelineMarkerTimer"/>；结果完全由入参决定。</para>
+        /// <para>用于 <see cref="MediaEngineEvent.TimelineMarker"/> 事件后的标记推进时，调用方需先把参考位置抬到刚触发的标记值（见 <c>OnMediaEngineEvent</c> 中对 <c>currentTime</c> 的修正），否则事件回调略早的播放位置会再次选中同一标记。</para>
+        /// <para><see cref="MarkerTimes"/> 为公开的非线程安全集合，跨线程访问需由调用方自行同步。</para>
+        /// </remarks>
+        public double GetNextMarkerTime(double currentTime, double duration)
+        {
+            if (MarkerTimes.Count == 0) return double.NaN;
+            if (double.IsNaN(duration) || duration <= 0) return double.NaN;
+            if (double.IsNaN(currentTime) || currentTime < 0 || currentTime >= duration) return double.NaN;
+
+            var best = double.NaN;
+            foreach (var value in MarkerTimes)
+            {
+                if (double.IsNaN(value) || value < 0) continue;
+                if (value > currentTime && value <= duration && (double.IsNaN(best) || value < best))
+                    best = value;
+            }
+
+            return best;
+        }
+
+        /// <summary>取消 MediaEngine 中下一个待触发的时间线标记。</summary>
+        /// <remarks>
+        /// <para>只取消引擎侧待触发的单个标记，不影响 <see cref="MarkerTimes"/> 集合；集合内容需由调用方自行维护。</para>
+        /// <para>将 <see cref="TimelineMarkerTimer"/> 设为 <see cref="double.NaN"/>（或非正值、时长无效）时，其属性变更回调会自动取消引擎标记。</para>
+        /// <para>取消后不再发送 <see cref="MediaEngineEvent.TimelineMarker"/> 事件；当 <see cref="Duration"/> 无效、媒体处于错误状态或引擎未创建/已释放时静默返回。</para>
+        /// </remarks>
+        public void CancelTimelineMarkerTimer()
+        {
+            if (Duration <= TimeSpan.Zero) return;
+            if (ErrorCode == MediaEngineErr.Decode || ErrorCode == MediaEngineErr.SourceNotSupported) return;
+
+            var mediaEngine = _mediaEngineEx;
+            if (mediaEngine == null || mediaEngine.IsDisposed) return;
+
+            TimelineMarkerTimer = double.NaN;
+            mediaEngine.CancelTimelineMarkerTimer();
+        }
         /// <summary>尝试获取 MediaEngine 播放统计信息。</summary>
         /// <param name="statisticId">要查询的统计项。</param>
         /// <param name="statistic">查询成功后返回的 Variant 值。</param>

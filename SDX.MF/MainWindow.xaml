@@ -15,11 +15,13 @@
         -->
         <TextBlock Text="Hello World" FontSize="32" HorizontalAlignment="Center" VerticalAlignment="Center" />
         <sp:MEMediaElement Margin="10" Name="meElement" EnableTimeUpdate="False"  AdapterSelection="Default" AutoPlay="True" Loop="True" 
-                           MFSource="" />
+                           MFSource="D:\Videos\TestVideo\synctest_rgb24.mp4~" />
 
-        <Image Margin="200" Name="Image_test" Source="https://h66.net.cn/api/projects/demo/inline/cccff119322940f8913b1b91c0a3e2dd" />
+        <Image Margin="100" Name="Image_test" d:Visibility="Hidden" Source="https://h66.net.cn/api/projects/demo/inline/cccff119322940f8913b1b91c0a3e2dd" />
 
-        <sp:SRMediaElement MFSource="D:\Videos\TestVideo\4K_Alpha.mov" />
+
+        <sp:SRMediaElement Name="srMediaElement" MFSource="D:\Videos\TestVideo\Brain.mov" />
+        
         <!--
         <MediaElement Name="myMediaElement" >
             <MediaElement.Triggers>

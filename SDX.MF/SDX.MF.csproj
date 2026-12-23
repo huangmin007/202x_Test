@@ -62,6 +62,9 @@
     <Reference Include="SharpDX.MediaFoundation, Version=4.2.0.0, Culture=neutral, PublicKeyToken=b4dcf0f35e5521f1, processorArchitecture=MSIL">
       <HintPath>..\packages\SharpDX.MediaFoundation.4.2.0\lib\net45\SharpDX.MediaFoundation.dll</HintPath>
     </Reference>
+    <Reference Include="SpaceCG.Standard.Wpf">
+      <HintPath>..\..\..\202x_SpaceCGStandard\SpaceCG.Standard.Wpf\bin\Release\net48\SpaceCG.Standard.Wpf.dll</HintPath>
+    </Reference>
     <Reference Include="System" />
     <Reference Include="System.Data" />
     <Reference Include="System.Xml" />
@@ -152,13 +155,13 @@
     <None Include="App.config" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="..\Space.MediaFoundation.Wpf\Space.MediaFoundation.Wpf.csproj">
+      <Project>{1a5afc7a-d82e-4d0c-9918-55a80dce34b7}</Project>
+      <Name>Space.MediaFoundation.Wpf</Name>
+    </ProjectReference>
     <ProjectReference Include="..\SpaceCG.SharpDX.Wpf\SpaceCG.SharpDX.Wpf.csproj">
       <Project>{592dbaa3-4fa6-4beb-bf76-2a6b6c5c6f83}</Project>
       <Name>SpaceCG.SharpDX.Wpf</Name>
-    </ProjectReference>
-    <ProjectReference Include="..\Space.MediaFoundation.Wpf\Space.MediaFoundation.Wpf.csproj">
-      <Project>{1A5AFC7A-D82E-4D0C-9918-55A80DCE34B7}</Project>
-      <Name>Space.MediaFoundation.Wpf</Name>
     </ProjectReference>
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />

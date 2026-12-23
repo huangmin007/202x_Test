@@ -229,9 +229,154 @@ using (var attrs = new MediaAttributes())
 
 ---
 
-## 八、参考
+## 八、SourceResolver（源解析器）
+
+`SharpDX.MediaFoundation.SourceResolver : ComObject`，对应原生 **`IMFSourceResolver`**。
+作用是把一个 URL / 字节流**解析**成媒体源（`MediaSource`）或字节流（`ByteStream`）对象，
+通常用它来显式创建 `MediaSource`。
+
+### 8.1 构造
+
+反射确认两个构造函数：
+
+| 构造 | 说明 |
+|---|---|
+| `SourceResolver()` | 无参，内部调用 `MFCreateSourceResolver`，最常用。 |
+| `SourceResolver(IntPtr nativePtr)` | 包装已有原生 `IMFSourceResolver*`。 |
+
+### 8.2 public 方法（反射确认，共 11 个）
+
+| 方法 | 返回 | 参数 | 中文说明 |
+|---|---|---|---|
+| `CreateObjectFromURL(string url, SourceResolverFlags flags, out ObjectType objectType)` | `IUnknown` | URL + 标志 + 对象类型 | 同步从 URL/路径创建对象；最常用。设 `flags = MediaSource` 得到媒体源，再把返回的 `IUnknown` 转成 `MediaSource`（见 8.3）。 |
+| `CreateObjectFromURL(string url, SourceResolverFlags flags, ComObject propertyStore, out ObjectType objectType)` | `IUnknown` | 带属性存储 | 重载。 |
+| `CreateObjectFromStream(ByteStream stream, string url, SourceResolverFlags flags, out ObjectType objectType)` | `IUnknown` | 字节流 + URL + 标志 | 同步从字节流创建（另有省略 propertyStore / objectType 的重载）。 |
+| `CreateObjectFromByteStream(IByteStream byteStream, string url, int flags, ComObject props, out ObjectType objectType, out IUnknown objectOut)` | void | 原始签名 | 对应 `IMFSourceResolver::CreateObjectFromByteStream`。 |
+| `BeginCreateObjectFromURL(...)` / `EndCreateObjectFromURL(AsyncResult, out ObjectType, out IUnknown)` | void | 异步版 | `CreateObjectFromURL` 的异步形式。 |
+| `BeginCreateObjectFromByteStream(...)` / `EndCreateObjectFromByteStream(AsyncResult, out ObjectType, out IUnknown)` | void | 异步版 | 字节流异步形式。 |
+| `CancelObjectCreation(IUnknown cancelCookie)` | void | 取消令牌 | 取消异步创建。 |
+
+### 8.3 示例：从 URL 创建 MediaSource
+
+> ⚠️ `CreateObjectFromURL` 返回的是 **`SharpDX.IUnknown`**，不是 `ComObject`。
+> `IUnknown` 上只有 `Result QueryInterface(ref Guid guid, out IntPtr comObject)`、
+> `AddReference()`、`Release()`，**没有**泛型 `QueryInterface<T>()` 实例方法
+> （泛型版是 `ComObject` 的静态方法 `ComObject.QueryInterface<T>(object)` / `As<T>(IntPtr)`）。
+
+```csharp
+MediaManager.Startup();
+
+using (var resolver = new SourceResolver())
+{
+    ObjectType objectType;
+    IUnknown obj = resolver.CreateObjectFromURL(
+        @"C:\video.mp4", SourceResolverFlags.MediaSource, out objectType);
+    try
+    {
+        // 方式一：IUnknown.QueryInterface(ref Guid, out IntPtr) + ComObject.As<T>(IntPtr)
+        Guid iid = Utilities.GetGuidFromType(typeof(MediaSource));
+        IntPtr ptr;
+        Result hr = obj.QueryInterface(ref iid, out ptr);   // 检查 hr.Success
+        using (var source = ComObject.As<MediaSource>(ptr)) // 或 new MediaSource(ptr)
+        {
+            // 可传给 new SourceReader(source, attrs)，或手动搭拓扑
+        }
+    }
+    finally
+    {
+        obj.Release();
+    }
+}
+```
+
+也可直接用 `ComObject` 的静态封装（内部同样是 `QueryInterface(ref Guid, out IntPtr)`）：
+
+```csharp
+using (var source = ComObject.QueryInterface<MediaSource>(obj)) { /* ... */ }
+```
+
+> 注意：如果只是解码播放，通常不必手动用 `SourceResolver`——`new SourceReader(url, attrs)` 内部
+> 已经调用它解析了源。只有需要复用同一个源、自定义源、或手动搭 Topology 时才显式创建。
+
+### 8.4 相关枚举
+
+| 枚举 | 成员与含义 |
+|---|---|
+| `SourceResolverFlags` | `None`(0)、`MediaSource`(1，解析为媒体源)、`ByteStream`(2，解析为字节流)、`ContentDoesNotHaveToMatchExtensionOrMimeType`(16)、`KeepByteStreamAliveOnFail`(32)、`DisableLocalPlugins`(64)、`Read`(65536)、`Write`(131072) 等。 |
+| `ObjectType` | `MediaSource`(0)、`ByteStream`(1)、`Invalid`(2)。对应原生 `MF_OBJECT_TYPE`。 |
+
+---
+
+## 九、MediaSource（媒体源）
+
+`SharpDX.MediaFoundation.MediaSource : MediaEventGenerator : ComObject`，对应原生 **`IMFMediaSource`**。
+代表一个**能产生媒体数据的对象**：视频/音频文件、网络流、摄像头/麦克风等硬件设备。
+内部含一个或多个**流（stream）**，每个流提供一种类型的数据（音频/视频）。
+因继承 `MediaEventGenerator`，还能收媒体事件（`GetEvent`/`BeginGetEvent`/`EndGetEvent`）。
+
+Win8+ 扩展：`MediaSourceEx : MediaSource`（`GetStreamAttributes`）、`MediaSource2 : MediaSourceEx`（`SetMediaType`）。
+
+### 9.1 public 方法（反射确认，共 5 个）
+
+| 方法 | 返回 | 参数 | 中文说明 |
+|---|---|---|---|
+| `CreatePresentationDescriptor(out PresentationDescriptor)` | void | 演示描述符 | 取媒体源的演示描述符副本，用于选择流、了解内容信息。 |
+| `Start(PresentationDescriptor, Guid?, Variant?)` | void | 描述符 + 时间格式 + 起始位置 | 按指定位置启动 / seek / 重启媒体源。 |
+| `Pause()` | void | — | 暂停所有活动流。 |
+| `Stop()` | void | — | 停止所有活动流。 |
+| `Shutdown()` | void | — | 关闭媒体源、释放资源。 |
+
+### 9.2 属性（反射确认，1 个）
+
+| 属性 | 类型 | 读写 | 说明 |
+|---|---|---|---|
+| `Characteristics` | `int` | get | 媒体源特征标志（`MediaSourceCharacteristics`），对应原生 `GetCharacteristics`。 |
+
+### 9.3 创建方式
+
+**不要直接 new**（`MediaSource` 只有 `IntPtr nativePtr` 构造，用于包装已有原生指针）。
+通过上一节的 `SourceResolver` 解析：
+
+```csharp
+var resolver = new SourceResolver();
+ObjectType objectType;
+IUnknown obj = resolver.CreateObjectFromURL(url, SourceResolverFlags.MediaSource, out objectType);
+// CreateObjectFromURL 返回 IUnknown，只能 QueryInterface(ref Guid, out IntPtr)
+using (var source = ComObject.QueryInterface<MediaSource>(obj))  // 详见 8.3
+{
+    // 用完 source.Shutdown();
+}
+obj.Release();
+```
+
+也可把 `MediaSource` 传给 `new SourceReader(MediaSource source, MediaAttributes attributes)` 复用同一个源。
+
+### 9.4 `MediaSourceCharacteristics` 枚举
+
+| 成员 | 值 | 含义 |
+|---|---|---|
+| `IsLive` | 1 | 实时源（如直播/采集设备） |
+| `CanSeek` | 2 | 支持 seek |
+| `CanPause` | 4 | 支持暂停 |
+| `HasSlowSeek` | 8 | seek 较慢 |
+| `HasMultiplePresentations` | 16 | 有多个 presentation |
+| `CanSkipforward` | 32 | 支持快进 |
+| `CanSkipbackward` | 64 | 支持快退 |
+| `DoesNotUseNetwork` | 128 | 不使用网络 |
+
+### 9.5 注意事项
+
+- **与 SourceReader 配合时**：使用 SourceReader 期间**不要在 MediaSource 上自行调用**
+  `Start`/`Pause`/`Stop` 及 `MediaEventGenerator` 方法——这些由 SourceReader 内部接管，否则冲突。
+- **生命周期**：默认释放 SourceReader 时会自动 `Shutdown` 底层 MediaSource；若设了
+  `SourceReaderAttributeKeys.DisconnectMediasourceOnShutdown = true`，则需应用自己 `Shutdown`。
+
+---
+
+## 十、参考
 
 - SharpDX 4.2.0 API 文档：`packages/SharpDX.MediaFoundation.4.2.0/lib/net45/SharpDX.MediaFoundation.xml`
-- Microsoft Learn：`IMFSourceReader` / `IMFSourceReaderEx` / `IMFSourceReaderCallback` / `MF_SOURCE_READER_*`
+- Microsoft Learn：`IMFSourceReader` / `IMFSourceReaderEx` / `IMFSourceReaderCallback` / `IMFSourceResolver` / `IMFMediaSource` / `IMFAttributes` / `MF_SOURCE_READER_*`
   <https://learn.microsoft.com/zh-cn/windows/win32/api/mfreadwrite/>
+  <https://learn.microsoft.com/zh-cn/windows/win32/api/mfidl/>
 - 本项目实践笔记：`docs/MediaFoundation_GPU解码渲染_实践笔记.md`

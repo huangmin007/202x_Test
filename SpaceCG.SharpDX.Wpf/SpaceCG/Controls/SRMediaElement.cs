@@ -14,6 +14,12 @@ using SharpDX;
 using SharpDX.MediaFoundation;
 using SharpDX.MediaFoundation.DirectX;
 using D3D9 = SharpDX.Direct3D9;
+using SharpDX.DXGI;
+using SharpDX.Multimedia;
+using SharpDX.Mathematics.Interop;
+using SharpDX.Direct3D11;
+using System.Runtime.InteropServices;
+using System.Windows.Media.Imaging;
 using SharpDX.Direct3D9;
 
 namespace SpaceCG.Controls
@@ -212,7 +218,26 @@ namespace SpaceCG.Controls
             get => (bool)GetValue(CanPauseProperty);
             private set => SetValue(CanPausePropertyKey, value);
         }
-        
+        private static readonly DependencyPropertyKey IsLiveSourcePropertyKey = DependencyProperty.RegisterReadOnly(nameof(IsLiveSource), typeof(bool), typeof(SRMediaElement), new PropertyMetadata(false));
+        /// <summary>标识 <see cref="IsLiveSource"/> 只读依赖属性。 </summary>
+        public static readonly DependencyProperty IsLiveSourceProperty = IsLiveSourcePropertyKey.DependencyProperty;
+        /// <summary>获取当前媒体源是否为实时源，例如直播流。</summary>
+        public bool IsLiveSource
+        {
+            get => (bool)GetValue(IsLiveSourceProperty);
+            private set => SetValue(IsLiveSourcePropertyKey, value);
+        }
+        private static readonly DependencyPropertyKey HasSlowSeekPropertyKey = DependencyProperty.RegisterReadOnly(nameof(HasSlowSeek), typeof(bool), typeof(SRMediaElement), new PropertyMetadata(false));
+        /// <summary>标识 <see cref="HasSlowSeek"/> 只读依赖属性。 </summary>
+        public static readonly DependencyProperty HasSlowSeekProperty = HasSlowSeekPropertyKey.DependencyProperty;
+        /// <summary>获取当前媒体是否可能存在慢速定位。</summary>
+        /// <remarks>边下边播时，定位到尚未下载的部分可能耗时较长。</remarks>
+        public bool HasSlowSeek
+        {
+            get => (bool)GetValue(HasSlowSeekProperty);
+            private set => SetValue(HasSlowSeekPropertyKey, value);
+        }
+
         private static readonly DependencyPropertyKey ErrorCodePropertyKey = DependencyProperty.RegisterReadOnly(nameof(ErrorCode), typeof(MediaEngineErr), typeof(SRMediaElement), new PropertyMetadata(MediaEngineErr.Noerror));
         /// <summary>标识 <see cref="ErrorCode"/> 只读依赖属性。 </summary>
         public static readonly DependencyProperty ErrorCodeProperty = ErrorCodePropertyKey.DependencyProperty;
@@ -232,6 +257,7 @@ namespace SpaceCG.Controls
         private D3D9.Device _d3d9Device;
         private D3D9.Texture _d3d9RTTexture;
         private D3D9.Surface _d3d9RTSurface;
+        private D3D9.Surface _d3d9OffscreenSurface;
 
         private SourceReader _sourceReader;
         private Direct3DDeviceManager _deviceManager;
@@ -405,8 +431,10 @@ namespace SpaceCG.Controls
             Trace.TraceInformation($"{nameof(SRMediaElement)} {nameof(CreateRenderTextures)} TextureSize:{width}x{height}");
 
             _d3d9RTTexture = new D3D9.Texture(_d3d9Device, width, height, 1, D3D9.Usage.RenderTarget, D3D9.Format.A8R8G8B8, D3D9.Pool.Default);
-            _d3d9RTSurface = _d3d9RTTexture.GetSurfaceLevel(0);
+            _d3d9OffscreenSurface = D3D9.Surface.CreateOffscreenPlainEx((D3D9.DeviceEx)_d3d9Device, width, height, D3D9.Format.A8R8G8B8, D3D9.Pool.SystemMemory, D3D9.Usage.None);
+
             _dirtyRect = new Int32Rect(0, 0, width, height);
+            _d3d9RTSurface = _d3d9RTTexture.GetSurfaceLevel(0);
 
             SetBackBuffer(_d3d9RTSurface.NativePointer);
         }
@@ -416,6 +444,7 @@ namespace SpaceCG.Controls
             _dirtyRect = Int32Rect.Empty;
             try { _d3d9RTSurface?.Dispose(); } finally { _d3d9RTSurface = null; }
             try { _d3d9RTTexture?.Dispose(); } finally { _d3d9RTTexture = null; }
+            try { _d3d9OffscreenSurface?.Dispose(); } finally { _d3d9OffscreenSurface = null; }
         }
         /// <summary>启动视频渲染线程；若已有正在运行的线程则不重复创建。 </summary>
         private void StartRenderThread()
@@ -439,6 +468,35 @@ namespace SpaceCG.Controls
         }
         #endregion
 
+        #region ResetMediaState/
+        /// <summary>将所有只读媒体状态重置为 “未加载/未播放” 状态。</summary>
+        private void ResetMediaState()
+        {
+            FrameRate = 0.0;
+            PixelWidth = 0;
+            PixelHeight = 0;
+            NumberOfStreams = 0;
+
+            IsEnded = true;
+            IsPaused = true;
+            IsPlaying = false;
+
+            HasAudio = false;
+            HasVideo = false;
+
+            Duration = TimeSpan.Zero;
+            CurrentTime = TimeSpan.Zero;
+            //TimelineMarkerTimer = double.NaN;
+
+            CanSeek = false;
+            CanPause = false;
+            IsLiveSource = false;
+            HasSlowSeek = false;
+
+            ErrorCode = MediaEngineErr.Noerror;
+        }
+        #endregion
+
         private void OpenMediaSource()
         {
             if (MFSource == null || string.IsNullOrWhiteSpace(MFSource.OriginalString)) return;
@@ -455,25 +513,158 @@ namespace SpaceCG.Controls
 
                 if (filePath.IsImageExtension())
                 {
+                    ResetMediaState();
+
                     return;
                 }
             }
 
-            var attributes = new MediaAttributes();
-            {
-                attributes.Set(SourceReaderAttributeKeys.D3DManager, _deviceManager);
-                attributes.Set(SourceReaderAttributeKeys.DisableDxva, 0);   // 禁用DXVA? false
-                //attributes.Set(SinkWriterAttributeKeys.ReadwriteEnableHardwareTransforms, 1);
-                //attributes.Set(SourceReaderAttributeKeys.AsyncCallback, callback);
+            ResetMediaState();
 
-                _sourceReader = new SourceReader(source, attributes);
+            #region SourceResolver-MediaSource
+            MediaSourceEx mediaSource = null;
+            using (MediaAttributes mediaAttributes = new MediaAttributes())
+            {
+                //mediaAttributes.Set(SourceReaderAttributeKeys.AsyncCallback, callback);
+
+                var outputMediaType = new MediaType();
+
+                using (var resolver = new SourceResolver())
+                {
+                    using (var obj = resolver.CreateObjectFromURL(source, SourceResolverFlags.MediaSource, out ObjectType objectType))
+                    {
+                        var guid = typeof(MediaSourceEx).GUID;
+                        var result = obj.QueryInterface(ref guid, out var comObjectPtr);
+                        if (!result.Success) throw new InvalidOperationException($"从 SourceResolver 获取 MediaSource 对象失败：{result}");
+
+                        // 创建媒体源
+                        mediaSource = new MediaSourceEx(comObjectPtr);
+                        // 查看媒体源的特性（MFMEDIASOURCE_CAN_SEEK / CAN_PAUSE / IS_LIVE 等）
+                        var characteristics = (MediaSourceCharacteristics)mediaSource.Characteristics;
+                        CanSeek = (characteristics & MediaSourceCharacteristics.CanSeek) != 0;
+                        CanPause = (characteristics & MediaSourceCharacteristics.CanPause) != 0;
+                        HasSlowSeek = (characteristics & MediaSourceCharacteristics.HasSlowSeek) != 0;
+                        IsLiveSource = (characteristics & MediaSourceCharacteristics.IsLive) != 0;
+
+                        // 查看媒体源的演示描述符副本（选流、查时长/分辨率）
+                        mediaSource.CreatePresentationDescriptor(out var pDescriptor);
+                        NumberOfStreams = pDescriptor.StreamDescriptorCount;
+                        
+                        using (pDescriptor)
+                        {
+                            for (var i = 0; i < pDescriptor.StreamDescriptorCount; i++)
+                            {
+                                pDescriptor.GetStreamDescriptorByIndex(i, out RawBool selected, out StreamDescriptor sDescriptor);
+                                Trace.WriteLine($"Selected:{selected}");
+                                if (!selected) continue;
+
+                                using (sDescriptor)
+                                {
+                                    var mtHandler = sDescriptor.MediaTypeHandler;
+                                    using (var native = mtHandler.GetMediaTypeByIndex(0))
+                                    {
+                                        var sub = native.Get(MediaTypeAttributeKeys.Subtype);
+                                        var major = native.Get(MediaTypeAttributeKeys.MajorType);
+                                        
+                                        if (major == MediaTypeGuids.Video && !HasVideo)
+                                        {
+                                            var frameSize = native.Get(MediaTypeAttributeKeys.FrameSize);
+                                            var frameRate = native.Get(MediaTypeAttributeKeys.FrameRate);
+
+                                            HasVideo = true;
+                                            PixelWidth = (int)(frameSize >> 32);
+                                            PixelHeight = (int)(frameSize & 0xFFFFFFFF);
+                                            FrameRate = (double)(frameRate >> 32) / (double)(frameRate & 0xFFFFFFFF);
+                                            Trace.WriteLine($"Video width:{PixelWidth} height:{PixelHeight} rate:{FrameRate} subType:{sub}");
+
+                                            if (sub == VideoFormatGuids.Rgb32 || sub == VideoFormatGuids.Argb32)
+                                            {                                                
+                                                mediaAttributes.Set(SinkWriterAttributeKeys.ReadwriteEnableHardwareTransforms, 1);
+
+                                                outputMediaType.Set(MediaTypeAttributeKeys.MajorType, MediaTypeGuids.Video);
+                                                outputMediaType.Set(MediaTypeAttributeKeys.Subtype, VideoFormatGuids.Rgb32);
+                                            }
+                                            else
+                                            {
+                                                var fourcc = Encoding.UTF8.GetString(sub.ToByteArray(), 0, 4).Trim().ToUpperInvariant();
+                                                Trace.WriteLine($"Video Custom FourCC:{fourcc}");
+                                                switch (fourcc)
+                                                {
+                                                    case "PNG":
+                                                    case "GNP":  // png 编码 软解
+                                                        outputMediaType.Dispose();
+                                                        outputMediaType = null;
+                                                        mediaAttributes.Set(SourceReaderAttributeKeys.DisableDxva, 1);
+                                                        break;
+
+                                                    default:
+                                                        if (HapVideoRenderer.IsHap(sub))    // Hap 编码 软解
+                                                        {
+                                                            outputMediaType.Dispose();
+                                                            outputMediaType = null;
+                                                            mediaAttributes.Set(SourceReaderAttributeKeys.DisableDxva, 1);
+                                                        }
+                                                        else
+                                                        {
+                                                            // VideoFormatGuids 默认 GPU  DXVA2 硬解
+                                                            mediaAttributes.Set(SourceReaderAttributeKeys.DisableDxva, 0);
+                                                            mediaAttributes.Set(SourceReaderAttributeKeys.D3DManager, _deviceManager);
+
+                                                            outputMediaType.Set(MediaTypeAttributeKeys.MajorType, MediaTypeGuids.Video);
+                                                            outputMediaType.Set(MediaTypeAttributeKeys.Subtype, VideoFormatGuids.NV12);
+                                                        }
+                                                        break;
+                                                }
+                                            }
+                                        }
+                                        else if (major == MediaTypeGuids.Audio && !HasAudio)
+                                        {
+                                            HasAudio = true;
+                                            var bits = native.Get<int>(MediaTypeAttributeKeys.AudioBitsPerSample);
+                                            var channels = native.Get<int>(MediaTypeAttributeKeys.AudioNumChannels);
+                                            var sampleRate = native.Get<int>(MediaTypeAttributeKeys.AudioSamplesPerSecond);
+                                            Trace.WriteLine($"Audio bits:{bits} sampleRate:{sampleRate} channels:{channels}");
+                                        }
+                                        else
+                                        {
+                                            Trace.WriteLine($"~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~????????");
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                    }
+                }
+
+                _sourceReader = new SourceReader(mediaSource, mediaAttributes);
                 // 选视频流；不用的流应该取消，避免内存增长
+                _sourceReader.SetStreamSelection(SourceReaderIndex.AllStreams, false);
                 _sourceReader.SetStreamSelection(SourceReaderIndex.FirstVideoStream, true);
+
+                if (outputMediaType != null && HasVideo)
+                {
+                    using (outputMediaType)
+                    {
+                        try
+                        {
+                            _sourceReader.SetCurrentMediaType(SourceReaderIndex.FirstVideoStream, outputMediaType);
+                            ErrorCode = MediaEngineErr.Noerror;
+                        }
+                        catch (SharpDXException ex)
+                        {
+                            ErrorCode = MediaEngineErr.SourceNotSupported;
+                            Trace.TraceError($"{nameof(SRMediaElement)} SetCurrentMediaType Exception: {ex.Message}");
+                            return;
+                        }
+                    }
+                }
             }
+            #endregion
 
             var hevc = VideoFormatGuids.Hevc;
 
-#if DEBUG
+#if DEBUG && false
             // 1. 先枚举，打印源能力（调试用，也能据此挑分辨率）
             for (int i = 0; i < 32; i++)
             {
@@ -494,7 +685,7 @@ namespace SpaceCG.Controls
                     break;
                 }
             }
-#endif
+
 
             using (var nativeType = _sourceReader.GetNativeMediaType(SourceReaderIndex.FirstVideoStream, 0))
             {
@@ -531,7 +722,7 @@ namespace SpaceCG.Controls
                         break;
                 }
             }
-
+#endif
             using (var currentType = _sourceReader.GetCurrentMediaType(SourceReaderIndex.FirstVideoStream))
             {
                 var frameSize = currentType.Get(MediaTypeAttributeKeys.FrameSize);
@@ -553,40 +744,46 @@ namespace SpaceCG.Controls
             if (AutoPlay) StartRenderThread();
         }
 
-        private void RunVideoRenderLoop(CancellationToken cancellationToken)
+        static readonly Guid PngVideoFormat = new Guid("706e6720-767a-494d-b478-f29d25dc9037");
+        static readonly Guid Hap5VideoFormat = new Guid("48617035-767a-494d-b478-f29d25dc9037");
+        private readonly HapVideoRenderer _hapRenderer = new HapVideoRenderer();
+        private unsafe void RunVideoRenderLoop(CancellationToken cancellationToken)
         {
             var beginTime = DateTime.Now;
             Trace.TraceInformation($"{nameof(SRMediaElement)} Start Video Render Thread ({Thread.CurrentThread.ManagedThreadId}) BeginTime:{beginTime:yyyy-MM-dd hh:mm:ss.fff}");
 
             const int WaitMilliseconds = 4;
 
+            var frameCount = 0;
             var lastTimestamp = -1L;
             var clock = Stopwatch.StartNew();
+            var stopwatch = Stopwatch.StartNew();
 
             while (!cancellationToken.IsCancellationRequested)
             {
-                var reader = _sourceReader;
-                if (reader == null || reader.IsDisposed)
+                var sourceReader = _sourceReader;
+                if (sourceReader == null || sourceReader.IsDisposed)
                 {
                     cancellationToken.WaitHandle.WaitOne(WaitMilliseconds);
                     continue;
                 }
 
-                using (var sample = reader.ReadSample(SourceReaderIndex.FirstVideoStream, SourceReaderControlFlags.None, out var actualStreamIndex, out var streamFlags, out var timestamp))
+                Sample sample = null;
+
+                try
                 {
-                    Trace.WriteLine($"ActualStreamIndex:{actualStreamIndex} SourceReaderFlags:{streamFlags} Timestamp:{timestamp}");
-                    if (sample == null)
+                    sample = sourceReader.ReadSample(SourceReaderIndex.FirstVideoStream, SourceReaderControlFlags.None, out var actualStreamIndex, out var streamFlags, out var timestamp);
+
+                    Trace.WriteLine($"ActualStreamIndex:{actualStreamIndex} SourceReaderFlags:{streamFlags} Timestamp:{timestamp}");                    
+                    if (streamFlags.HasFlag(SourceReaderFlags.Endofstream))
                     {
-                        if (streamFlags.HasFlag(SourceReaderFlags.Endofstream))
-                        {
-                            Trace.WriteLine($"EndofStram");
-                            //frameCount = 0;
-                            _sourceReader.SetCurrentPosition(0L);          // 跳到开始位置
-                            _sourceReader.Flush(SourceReaderIndex.FirstVideoStream); // 丢弃 seek 前已缓冲的队列
-                            continue;
-                        }
-                        continue; // 格式变化等非致命标志，读下一帧
+                        Trace.WriteLine($"EndofStram");
+                        //frameCount = 0;
+                        _sourceReader.SetCurrentPosition(0L);          // 跳到开始位置
+                        _sourceReader.Flush(SourceReaderIndex.FirstVideoStream); // 丢弃 seek 前已缓冲的队列
+                        continue;
                     }
+                    if (sample == null) continue;
 
                     long mediaMs = timestamp / 10000;
                     if (lastTimestamp >= 0 && mediaMs > lastTimestamp)
@@ -598,14 +795,16 @@ namespace SpaceCG.Controls
                     lastTimestamp = mediaMs;
 
                     var subType = Guid.Empty;
-                    using (var mediaType = reader.GetCurrentMediaType(SourceReaderIndex.FirstVideoStream))
+                    int width = 0, height = 0;
+                    using (var mediaType = sourceReader.GetCurrentMediaType(SourceReaderIndex.FirstVideoStream))
                     {
                         subType = mediaType.Get(MediaTypeAttributeKeys.Subtype);
                         var frameSize = mediaType.Get(MediaTypeAttributeKeys.FrameSize);
 
-                        var width = (int)(frameSize >> 32);
-                        var height = (int)(frameSize & 0xFFFFFFFF);
+                        width = (int)(frameSize >> 32);
+                        height = (int)(frameSize & 0xFFFFFFFF);
                         Trace.WriteLine($"Size:{width}x{height}");
+
                         var d3d9RTSurface = _d3d9RTSurface;
                         if (d3d9RTSurface == null || d3d9RTSurface.IsDisposed)
                         {
@@ -626,12 +825,51 @@ namespace SpaceCG.Controls
 
                     Trace.WriteLine($"SubType:{subType},,{subType.GetGuidFourCC()}");
 
-                    continue;
+                    if (subType == PngVideoFormat)
+                    {
+                        Trace.WriteLine($"png...");
+                        using (var mediaBuffer = sample.ConvertToContiguousBuffer())
+                        {
+                            var bufferPtr = mediaBuffer.Lock(out var maxLength, out var currentLength);
+                            try
+                            {
+                                // 使用 DataStream 可以减少一次内部的内存拷贝
+                                using (var stream = new DataStream(bufferPtr, currentLength, true, false))
+                                {
+                                    using (var texture = D3D9.Texture.FromStream(_d3d9Device, stream, currentLength, width, height, 1, D3D9.Usage.None, D3D9.Format.A8R8G8B8, D3D9.Pool.Default, D3D9.Filter.None, D3D9.Filter.None, 0))
+                                    {
+                                        using (var srcSurface = texture.GetSurfaceLevel(0))
+                                        {
+                                            _d3d9Device.StretchRectangle(srcSurface, _d3d9RTSurface, D3D9.TextureFilter.None);
+                                        }
+                                    }
+                                }
+                            }
+                            finally
+                            {
+                                mediaBuffer.Unlock();
+                            }
+                        }
+                        continue;
+                    }
+                    if (subType == Hap5VideoFormat)
+                    {
+                        Trace.WriteLine($"hap5...");
+                        stopwatch.Restart();
+                        if (_hapRenderer.Render(sample, subType, width, height, _d3d9Device, _d3d9RTSurface))
+                        {
+                            var ms = stopwatch.ElapsedMilliseconds;
+                            Trace.WriteLine($"ms::{ms}");
+                        }
+                        continue;
+                    }
+
+
                     IntPtr d3d9SurfacePtr = IntPtr.Zero;
                     try
                     {
                         using (var mediaBuffer = sample.GetBufferByIndex(0))
-                        {                           
+                        {
                             MediaFactory.GetService(mediaBuffer, MediaServiceKeys.Buffer, IID_IDirect3DSurface9, out d3d9SurfacePtr);
                         }
                     }
@@ -641,7 +879,6 @@ namespace SpaceCG.Controls
                         Trace.TraceWarning($"获取 D3D9.Surface Exception: {ex.Message}");
                         continue;
                     }
-
                     if (d3d9SurfacePtr != IntPtr.Zero)
                     {
                         using (var d3d9Surface = D3D9.Surface.FromPointer<D3D9.Surface>(d3d9SurfacePtr))
@@ -650,12 +887,28 @@ namespace SpaceCG.Controls
                         }
                     }
                 }
+                catch (SharpDXException ex)
+                {
+                    Trace.TraceWarning($"{nameof(SRMediaElement)} Decoder Thread SharpDXException: {ex.Message}");
+                }
+                catch (Exception ex)
+                {
+                    Trace.TraceWarning($"{nameof(SRMediaElement)} Decoder Thread Exception: {ex.Message}");
+                }
+                finally
+                {
+                    sample?.Dispose();
+                }
             }
 
             var useTime = DateTime.Now - beginTime;
             Trace.TraceInformation($"{nameof(SRMediaElement)} Exited Video Render Thread ({Thread.CurrentThread.ManagedThreadId})，Running {useTime.TotalMinutes} minutes");
         }
 
+
+        #region Static
+
+        #endregion
     }
 
     internal sealed class ReaderCallback : SourceReaderCallback2
