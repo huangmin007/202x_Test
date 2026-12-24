@@ -14,15 +14,14 @@
         C:\Users\Public\Music\281089.mp3
         -->
         <TextBlock Text="Hello World" FontSize="32" HorizontalAlignment="Center" VerticalAlignment="Center" />
-        <sp:MEMediaElement Margin="10" Name="meElement" EnableTimeUpdate="False"  AdapterSelection="Default" AutoPlay="True" Loop="True" 
-                           MFSource="D:\Videos\TestVideo\synctest_rgb24.mp4~" />
+        <sp:MEMediaElement Margin="10" Name="meElement" EnableTimeUpdate="False"  AdapterSelection="Intel" AutoPlay="True" Loop="True" 
+                           MFSource="D:\\Videos\\TestVideo\\1欣旺达尾厅欣向未来-0607-H265(5W码率).mp4~" />
 
         <Image Margin="100" Name="Image_test" d:Visibility="Hidden" Source="https://h66.net.cn/api/projects/demo/inline/cccff119322940f8913b1b91c0a3e2dd" />
 
 
         <sp:SRMediaElement Name="srMediaElement" MFSource="D:\Videos\TestVideo\Brain.mov" />
-        
-        <!--
+        <!--D:\Videos\TestVideo\synctest.mp4  device://camera/0
         <MediaElement Name="myMediaElement" >
             <MediaElement.Triggers>
                 <EventTrigger RoutedEvent="MediaElement.Loaded">
@@ -36,7 +35,7 @@
                 </EventTrigger>
             </MediaElement.Triggers>
         </MediaElement>
--->
+        -->
         <StackPanel Orientation="Vertical" Margin="0" HorizontalAlignment="Left">
             <StackPanel.Resources>
                 <Style TargetType="Label">

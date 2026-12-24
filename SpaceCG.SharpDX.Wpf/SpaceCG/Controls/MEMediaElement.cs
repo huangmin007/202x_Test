@@ -16,6 +16,7 @@ using SharpDX.Mathematics.Interop;
 using D3D9 = SharpDX.Direct3D9;
 using D3D11 = SharpDX.Direct3D11;
 using SpaceCG.Extensions;
+using SharpDX.Multimedia;
 
 namespace SpaceCG.Controls
 {
@@ -55,15 +56,9 @@ namespace SpaceCG.Controls
         }
 
         /// <summary>标识 <see cref="AutoPlay"/> 依赖属性。</summary>
-        public static readonly DependencyProperty AutoPlayProperty = DependencyProperty.Register(nameof(AutoPlay), typeof(bool), typeof(MEMediaElement), new PropertyMetadata(true, (d, e) =>
-        {
-            var element = (MEMediaElement)d;
-            var mediaEngine = element._mediaEngineEx;
-            if (mediaEngine != null && !mediaEngine.IsDisposed)
-                mediaEngine.AutoPlay = (bool)e.NewValue;
-        }));
-        /// <summary>获取或设置媒体加载完成后是否自动播放。</summary>
-        /// <remarks>默认值为 <c>true</c>。若媒体引擎已创建，修改该属性会同步应用到 MediaEngine。</remarks>
+        public static readonly DependencyProperty AutoPlayProperty = DependencyProperty.Register(nameof(AutoPlay), typeof(bool), typeof(MEMediaElement), new PropertyMetadata(true));
+        /// <summary>获取或设置媒体加载完成后是否自动播放。默认值为 <c>true</c>。</summary>
+        /// <remarks>只对下一次设置 <see cref="MFSource"/> 或加载媒体时生效。</remarks>
         public bool AutoPlay
         {
             get => (bool)GetValue(AutoPlayProperty);
@@ -215,6 +210,36 @@ namespace SpaceCG.Controls
         {
             get => (AdapterSelectionMode)GetValue(AdapterSelectionProperty);
             set => SetValue(AdapterSelectionProperty, value);
+        }
+
+#if false
+        /// <summary>标识 <see cref="AudioEndpointId"/> 依赖属性。 </summary>
+        public static readonly DependencyProperty AudioEndpointIdProperty = DependencyProperty.Register(nameof(AudioEndpointId), typeof(int), typeof(MEMediaElement), new PropertyMetadata(0));
+        /// <summary>获取或设备音频输出设备Id。</summary>
+        /// <remarks>只对下一次设置 <see cref="MFSource"/> 或加载媒体时生效。</remarks>
+        public int AudioEndpointId
+        {
+            get => (int)GetValue(AudioEndpointIdProperty);
+            set => SetValue(AudioEndpointIdProperty, value);
+        }
+#endif
+        /// <summary>标识 <see cref="AudioEndpointRole"/> 依赖属性。 </summary>
+        public static readonly DependencyProperty AudioEndpointRoleProperty = DependencyProperty.Register(nameof(AudioEndpointRole), typeof(AudioEndpointRole), typeof(MEMediaElement), new PropertyMetadata(AudioEndpointRole.Multimedia));
+        /// <summary>获取或设备音频设备终端角色。</summary>
+        /// <remarks>只对下一次设置 <see cref="MFSource"/> 或加载媒体时生效。</remarks>
+        public AudioEndpointRole AudioEndpointRole
+        {
+            get => (AudioEndpointRole)GetValue(AudioEndpointRoleProperty);
+            set => SetValue(AudioEndpointRoleProperty, value);
+        }
+        /// <summary>标识 <see cref="AudioStreamCategory"/> 依赖属性。 </summary>
+        public static readonly DependencyProperty AudioStreamCategoryProperty = DependencyProperty.Register(nameof(AudioStreamCategory), typeof(AudioStreamCategory), typeof(MEMediaElement), new PropertyMetadata(AudioStreamCategory.Movie));
+        /// <summary>获取或设置音频流类别。</summary>
+        /// <remarks>只对下一次设置 <see cref="MFSource"/> 或加载媒体时生效。</remarks>
+        public AudioStreamCategory AudioStreamCategory
+        {
+            get => (AudioStreamCategory)GetValue(AudioStreamCategoryProperty);
+            set => SetValue(AudioStreamCategoryProperty, value);
         }
         #endregion
 
@@ -782,13 +807,15 @@ namespace SpaceCG.Controls
             _mediaEngineEx.EnableTimeUpdateTimer(EnableTimeUpdate);
 
             // 只对下一次 SetSource/Load 生效的属性
+            _mediaEngineEx.AutoPlay = AutoPlay;
             _mediaEngineEx.RealTimeMode = RealTimeMode;
+            _mediaEngineEx.AudioEndpointRole = (int)AudioEndpointRole;
+            _mediaEngineEx.AudioStreamCategory = (int)AudioStreamCategory;
 
             _mediaEngineEx.Loop = Loop;
             _mediaEngineEx.Muted = Muted;
             _mediaEngineEx.Volume = Volume;
             _mediaEngineEx.Balance = Balance;
-            _mediaEngineEx.AutoPlay = AutoPlay;
             _mediaEngineEx.PlaybackRate = PlaybackRate;
             _mediaEngineEx.Source = source;   // Set Source
         }

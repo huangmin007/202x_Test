@@ -36,5 +36,4 @@ namespace SpaceCG.Controls
         /// </summary>
         Intel,
     }
-
 }
