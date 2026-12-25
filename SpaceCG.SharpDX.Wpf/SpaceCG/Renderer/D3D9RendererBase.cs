@@ -6,13 +6,13 @@ namespace SpaceCG.Renderer
 {
     /// <summary>
     /// D3D9 渲染器基类：把外部传入的帧数据绘制到调用方提供的 A8R8G8B8 RenderTarget Surface。
-    /// <para>注意：本类（包括派生类）只借用（borrow）外部 D3D9 设备与 RenderTarget，不负责创建或释放它们；
-    /// 派生类通过重写 <see cref="Render"/> 定义具体帧来源（如 PNG 字节流、D3D9 Surface 指针）， 并在 <see cref="DisposeCore"/> 中释放自己创建的临时资源。</para>
+    /// <para>注意：本类（包括派生类）只借用（borrow）外部 D3D9 设备与 RenderTarget，不负责创建或释放它们；</para>
+    /// <para>派生类通过重写 <see cref="Render"/> 定义具体帧来源（如 PNG 字节流、D3D9 Surface 指针）， 并在 <see cref="DisposeCore"/> 中释放自己创建的临时资源。</para>
     /// </summary>
     /// <remarks>
     /// 线程安全级别：线程不安全。D3D9 设备与 RenderTarget 由调用方持有，本类内部无锁，所有 Render / Dispose 调用必须由调用方在同一同步上下文（或同一把锁）内串行执行。
     /// </remarks>
-    public abstract  class D3D9RendererBase : IDisposable
+    public abstract class D3D9RendererBase : IDisposable
     {
         /// <summary>借用的 D3D9 设备（来自 RenderTarget Surface），派生类用于创建临时纹理/资源；不由本类释放。</summary>
         protected Device D3d9Device { get; private set; }
@@ -65,10 +65,10 @@ namespace SpaceCG.Renderer
 
         /// <summary>渲染一帧数据到 <see cref="D3D9RTSurface"/>；具体参数含义由派生类约定。</summary>
         /// <param name="data">输入数据指针数组（如 <c>data[0]</c> 为帧内存或 Source Surface 指针）</param>
-        /// <param name="values">附加整型参数数组（如 <c>values[0]</c> 为数据字节长度）</param>
+        /// <param name="values">附加整型参数数组（如 <c>values[0]</c> 为数据字节长度，或是 stride 值，由子类注释说明）</param>
         public abstract void Render(IntPtr[] data, int[] values);
 
-        /// <summary>派生类只在这里释放**自己创建的**表面/纹理/Effect/CPU 缓冲；不得释放外部借用的设备与 RenderTarget。</summary>
+        /// <summary>派生类只在这里释放 <b>自己创建的</b> 表面/纹理/Effect/CPU 缓冲等资源；不得释放外部借用的设备与 RenderTarget。</summary>
         protected abstract void DisposeCore();
 
         /// <summary>释放渲染器：置空借用的设备与 RenderTarget 引用，并调用 <see cref="DisposeCore"/>；幂等。</summary>
@@ -93,11 +93,14 @@ namespace SpaceCG.Renderer
         {
         }
 
-        /// <summary>解码 PNG 并绘制到 RenderTarget。</summary>
+        /// <summary>解码 PNG 并绘制到 RenderTarget。values[0] 为字节长度值。</summary>
         /// <param name="data"><c>data[0]</c> 为 PNG 编码字节流内存指针</param>
         /// <param name="values"><c>values[0]</c> 为 PNG 字节流长度</param>
         public override void Render(IntPtr[] data, int[] values)
         {
+            if (data == null || data.Length == 0) throw new ArgumentNullException(nameof(data));
+            if (values == null || values.Length == 0) throw new ArgumentNullException(nameof(values));
+
             // 使用 DataStream 可以减少一次内部的内存拷贝
             var currentLength = values[0];
             using (var stream = new DataStream(data[0], currentLength, true, false))
@@ -113,10 +116,7 @@ namespace SpaceCG.Renderer
         }
 
         /// <inheritdoc />
-        protected override void DisposeCore()
-        {
-            
-        }
+        protected override void DisposeCore() { }
     }
 
     /// <summary>D3D9 Surface 指针渲染器：借用外部 Surface 指针并 StretchRectangle 到 RenderTarget。</summary>
@@ -133,6 +133,8 @@ namespace SpaceCG.Renderer
         /// <param name="values">未使用</param>
         public override void Render(IntPtr[] data, int[] values)
         {
+            if (data == null || data.Length == 0) throw new ArgumentNullException(nameof(data));
+
             using (var d3d9Surface = Surface.FromPointer<Surface>(data[0]))
             {
                 D3d9Device.StretchRectangle(d3d9Surface, D3D9RTSurface, TextureFilter.None);
@@ -140,9 +142,6 @@ namespace SpaceCG.Renderer
         }
 
         /// <inheritdoc />
-        protected override void DisposeCore()
-        {
-
-        }
+        protected override void DisposeCore() { }
     }
 }

@@ -84,6 +84,11 @@ namespace SpaceCG.Extensions
         public static int GetAdapterIndex(this AdapterSelectionMode mode)
         {
             var adapterCount = _direct3DEx.AdapterCount;
+            for (int i = 0; i < adapterCount; i++)
+            {
+                var adapterDetails = _direct3DEx.GetAdapterIdentifier(i);
+                Trace.TraceInformation($"Adapter({i}) DeviceName:{adapterDetails.DeviceName} DeviceId:{adapterDetails.DeviceId} VendorId:0x{adapterDetails.VendorId:X4} ");
+            }
 
             switch (mode)
             {
@@ -208,7 +213,7 @@ namespace SpaceCG.Extensions
                 BackBufferFormat = displayMode.Format,
             };
 
-            SharpDX.Direct3D9.Device d3d9Device;
+            SharpDX.Direct3D9.DeviceEx d3d9Device;
             try
             {
                 d3d9Device = new DeviceEx(_direct3DEx, adapterIndex, DeviceType.Hardware, IntPtr.Zero, flags | CreateFlags.HardwareVertexProcessing, parameters);
@@ -219,10 +224,7 @@ namespace SpaceCG.Extensions
                 d3d9Device = new DeviceEx(_direct3DEx, adapterIndex, DeviceType.Hardware, IntPtr.Zero, flags | CreateFlags.SoftwareVertexProcessing, parameters);
             }
 
-            Result result = d3d9Device.TestCooperativeLevel();
-            if (result.Failure)
-                throw new InvalidOperationException($"D3D9 设备协作级别异常：{result}");
-
+            //var state = d3d9Device.CheckDeviceState(parameters.DeviceWindowHandle);            
             return d3d9Device;
         }
 
@@ -522,37 +524,58 @@ namespace SpaceCG.Extensions
         }
 
         /// <summary>
-        /// 创建设计器使用的占位图。
+        /// 创建设计器使用的占位图(矢量)。
         /// </summary>
         /// <param name="text">占位图底部显示的文本，通常传入控件名称或简短说明。</param>
+        /// <param name="description">其它说明或描述信息。</param>
         /// <returns>固定 320x180 的 <see cref="DrawingImage"/> 矢量占位图。</returns>
         /// <remarks>
         /// <para>占位图包含深色背景、边框、播放三角形和说明文本。</para>
         /// <para>返回的是矢量 <see cref="DrawingImage"/>，适合设计器中轻量显示和缩放。</para>
         /// <para>文本过长时不会自动换行；如果需要显示较长错误信息，请使用 <see cref="CreateTextBitmap"/>。</para>
         /// </remarks>
-        public static ImageSource CreateDesignPlaceholder(string text)
+        public static ImageSource CreateDesignPlaceholder(string text, string description = null)
         {
             if (string.IsNullOrEmpty(text)) throw new ArgumentNullException(nameof(text));
 
+            const double width = 640;
+            const double height = 480;
+            const double triangleWidth = 90;
+            const double triangleHeight = 100;
+
+            var centerX = width / 2.0;
+            var centerY = height / 2.0;
             var group = new DrawingGroup();
+
             using (DrawingContext dc = group.Open())
             {
-                dc.DrawRectangle(new SolidColorBrush(System.Windows.Media.Color.FromArgb(0xA0, 0x20, 0x20, 0x20)), new Pen(Brushes.GreenYellow, 1.0), new Rect(0, 0, 320, 180));
-                
+                var pen = new Pen(Brushes.GreenYellow, 2.0);
+                dc.DrawRectangle(new SolidColorBrush(System.Windows.Media.Color.FromArgb(0xA0, 0x20, 0x20, 0x20)), pen, new Rect(0, 0, width, height));
+
+                // 以画布中心推导三角形包围盒，保证任意尺寸下自动居中
+                var left = centerX - triangleWidth / 2.0;
+                var top = centerY - triangleHeight / 2.0;
                 var triangle = new StreamGeometry();
                 using (var g = triangle.Open())
                 {
-                    g.BeginFigure(new System.Windows.Point(140, 65), true, true);
-                    g.LineTo(new System.Windows.Point(140, 115), true, true);
-                    g.LineTo(new System.Windows.Point(185, 90), true, true);
+                    g.BeginFigure(new System.Windows.Point(left, top), true, true);
+                    g.LineTo(new System.Windows.Point(left, top + triangleHeight), true, true);
+                    g.LineTo(new System.Windows.Point(left + triangleWidth, centerY), true, true);
                 }
                 triangle.Freeze();
-                dc.DrawGeometry(new SolidColorBrush(Colors.LightGray), new Pen(Brushes.GreenYellow, 1.0), triangle);
+                dc.DrawGeometry(new SolidColorBrush(System.Windows.Media.Color.FromArgb(0xC0, 0xD3, 0xD3, 0xD3)), pen, triangle);
 
-                var formattedText = new FormattedText(text, System.Globalization.CultureInfo.CurrentCulture, FlowDirection.LeftToRight, new Typeface("Segoe UI"), 14, Brushes.GreenYellow, 1.0);
-                dc.DrawText(formattedText, new System.Windows.Point(4, 160));
+                var typeface = new Typeface("Segoe UI");
+                var formattedText = new FormattedText(text, System.Globalization.CultureInfo.CurrentCulture, FlowDirection.LeftToRight, typeface, 24, Brushes.GreenYellow, 1.0);
+                dc.DrawText(formattedText, new System.Windows.Point(8, height - 36));
+
+                if (!string.IsNullOrWhiteSpace(description))
+                {
+                    var desText = new FormattedText(description, System.Globalization.CultureInfo.CurrentCulture, FlowDirection.LeftToRight, typeface, 12, Brushes.GreenYellow, 1.0);
+                    dc.DrawText(desText, new System.Windows.Point(8, 8));
+                }
             }
+
             group.Freeze();
             return new DrawingImage(group);
         }

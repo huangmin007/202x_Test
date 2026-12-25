@@ -506,6 +506,8 @@ namespace SpaceCG.Controls
         /// <remarks>该方法运行在 UI 线程；EnableTimeUpdate 为 false 时，会在此处合成 TimeUpdate 通知。</remarks>
         private void CompositionTarget_Rendering(object sender, EventArgs e)
         {
+            var engine = _mediaEngineEx;
+            if (engine == null || engine.IsDisposed) return;
             if (ErrorCode != MediaEngineErr.Noerror) return;
 
             // FirstFrameReady 有时会渲染失败，也需要在这里实时渲染
@@ -513,19 +515,15 @@ namespace SpaceCG.Controls
 
             if (IsPlaying)
             {
-                var engine = _mediaEngineEx;
-                if (engine != null)
+                var currentTime = engine.CurrentTime;
+                if (!double.IsNaN(currentTime) && currentTime > 0)
                 {
-                    var currentTime = engine.CurrentTime;
-                    if (!double.IsNaN(currentTime) && currentTime > 0)
-                    {
-                        CurrentTime = TimeSpan.FromSeconds(currentTime);
-                        //CurrentTime = TimeSpan.FromTicks((long)Math.Round(currentTime * TimeSpan.TicksPerSecond));  // 高精度 TimeSpan
-                        if (!EnableTimeUpdate && MediaEventChanged != null)
-                            MediaEventChanged.Invoke(this, MediaChangedEventArgs.TimeUpdateArgs);
-                    }
-                    //Trace.WriteLine($"ReadyState:{engine.ReadyState}({(MediaEngineReady)engine.ReadyState})  NetworkState:{engine.NetworkState}({(MediaEngineNetwork)engine.NetworkState})  ErrorCode:{ErrorCode}");
+                    CurrentTime = TimeSpan.FromSeconds(currentTime);
+                    //CurrentTime = TimeSpan.FromTicks((long)Math.Round(currentTime * TimeSpan.TicksPerSecond));  // 高精度 TimeSpan
+                    if (!EnableTimeUpdate && MediaEventChanged != null)
+                        MediaEventChanged.Invoke(this, MediaChangedEventArgs.TimeUpdateArgs);
                 }
+                //Trace.WriteLine($"ReadyState:{engine.ReadyState}({(MediaEngineReady)engine.ReadyState})  NetworkState:{engine.NetworkState}({(MediaEngineNetwork)engine.NetworkState})  ErrorCode:{ErrorCode}");
             }
         }
 
@@ -723,14 +721,23 @@ namespace SpaceCG.Controls
         /// <remarks>图片显示首帧；视频尝试创建 MediaEngine 并解码一帧。文件不存在或为音频时显示占位图。</remarks>
         private void UpdateDesignModePreview()
         {
-            var isDesignMode = DesignerProperties.GetIsInDesignMode(this);
-            if (!isDesignMode) return;
-            if (MFSource == null || !MFSource.IsFile) return;
-
+            if (!DesignerProperties.GetIsInDesignMode(this)) return;
+            if (MFSource == null || string.IsNullOrWhiteSpace(MFSource.OriginalString))
+            {
+                this.Source = MFExtensions.CreateDesignPlaceholder(nameof(MEMediaElement));
+                return;
+            }
+            // 不是本地文件
+            if (!MFSource.IsFile)
+            {
+                this.Source = MFExtensions.CreateDesignPlaceholder(nameof(MEMediaElement), MFSource.OriginalString);
+                return;
+            }
+            // 检查文件是否存在，或者是音频文件(不预览音频)
             var filePath = Path.GetFullPath(MFSource.LocalPath);
             if (!File.Exists(filePath) || filePath.IsAudioExtension())
             {
-                this.Source = MFExtensions.CreateDesignPlaceholder(nameof(MEMediaElement));
+                this.Source = MFExtensions.CreateDesignPlaceholder(nameof(MEMediaElement), filePath);
                 return;
             }
 

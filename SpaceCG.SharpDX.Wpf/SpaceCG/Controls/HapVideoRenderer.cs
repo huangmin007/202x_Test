@@ -77,7 +77,7 @@ using SharpDX;                     // DataRectangle
 using SharpDX.MediaFoundation;     // Sample, MediaBuffer
 using D3D9 = SharpDX.Direct3D9;    // 缩写，避免与 SharpDX.Direct3D11 等混淆
 
-namespace SpaceCG.Controls
+namespace SpaceCG.ControlsA
 {
     /// <summary>
     /// HAP 系列视频编码格式。这个值只用来「查表」，真正决定怎么解码的是 HapFormatTable.GetDescriptions。

@@ -15,7 +15,7 @@
         -->
         <TextBlock Text="Hello World" FontSize="32" HorizontalAlignment="Center" VerticalAlignment="Center" />
         <sp:MEMediaElement Margin="10" Name="meElement" EnableTimeUpdate="False"  AdapterSelection="Intel" AutoPlay="True" Loop="True" 
-                           MFSource="D:\\Videos\\TestVideo\\1欣旺达尾厅欣向未来-0607-H265(5W码率).mp4~" />
+                           MFSource="" />
 
         <Image Margin="100" Name="Image_test" d:Visibility="Hidden" Source="https://h66.net.cn/api/projects/demo/inline/cccff119322940f8913b1b91c0a3e2dd" />
 

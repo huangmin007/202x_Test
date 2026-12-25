@@ -16,10 +16,7 @@ using SharpDX.MediaFoundation.DirectX;
 using SharpDX.Mathematics.Interop;
 using D3D9 = SharpDX.Direct3D9;
 using System.Windows.Media.Imaging;
-using System.Collections;
 using System.Collections.Generic;
-using System.Resources;
-using System.Security.Cryptography;
 using SpaceCG.Renderer;
 
 namespace SpaceCG.Controls
@@ -251,6 +248,15 @@ namespace SpaceCG.Controls
         }
         #endregion
 
+        #region 事件        
+        /// <summary>StateChanged 回调事件或控件合成的时间更新事件到达时发生。</summary>
+        /// <remarks>
+        /// <para>该事件由 UI 线程触发。参数中的事件码为 <see cref="SharpDX.MediaFoundation.MediaEngineEvent"/>。</para>
+        /// <para><see cref="MediaEngineEvent.TimeUpdate"/> 频率较高，处理时建议做节流。</para>
+        /// </remarks>
+        public event EventHandler<MediaChangedEventArgs> MediaEventChanged;
+        #endregion
+
 
         #region private
         private readonly D3DImage _d3dImage;
@@ -267,7 +273,7 @@ namespace SpaceCG.Controls
         private Task _renderTask;
         private CancellationTokenSource _renderCts;
 
-        private HapVideoRenderer _hapRenderer;
+        //private HapVideoRenderer _hapRenderer;
         //private volatile bool _renderReady = false;
 
 
@@ -417,7 +423,7 @@ namespace SpaceCG.Controls
         {
             DisposeRenderTextures();
             
-            try { _hapRenderer?.Dispose(); } finally { _hapRenderer = null; }
+            //try { _hapRenderer?.Dispose(); } finally { _hapRenderer = null; }
             try { _sourceReader?.Dispose(); } finally { _sourceReader = null; }
 
             try { _deviceManager?.Dispose(); } finally { _deviceManager = null; }
@@ -520,6 +526,7 @@ namespace SpaceCG.Controls
 
             if (MFSource.IsFile)
             {
+#if true
                 var filePath = Path.GetFullPath(source);
                 if (!File.Exists(filePath)) return;
 
@@ -536,14 +543,14 @@ namespace SpaceCG.Controls
                         ResetMediaState();
                         PixelWidth = bitmapFrame.PixelWidth;
                         PixelHeight = bitmapFrame.PixelHeight;
-                        //MediaEventChanged?.Invoke(this, new MediaChangedEventArgs(MediaEngineEvent.LoadedMetadata, 0, 0));
+                        MediaEventChanged?.Invoke(this, new MediaChangedEventArgs(MediaEngineEvent.LoadedMetadata, 0, 0));
 
                         RenderBitmapSource(bitmapFrame);
-                        //MediaEventChanged?.Invoke(this, new MediaChangedEventArgs(MediaEngineEvent.FirstFrameReady, 0, 0));
+                        MediaEventChanged?.Invoke(this, new MediaChangedEventArgs(MediaEngineEvent.FirstFrameReady, 0, 0));
                     }
                     return;
                 }
-
+#endif
                 #region SourceResolver-MediaSource
                 MediaSourceEx mediaSource = null;
                 using (MediaAttributes mediaAttributes = new MediaAttributes())
@@ -629,11 +636,11 @@ namespace SpaceCG.Controls
                                                             break;
 
                                                         default:
-                                                            if (HapVideoRenderer.IsHap(sub))    // Hap 编码 软解
+                                                            if (HapRenderer.IsHap(sub))    // Hap 编码 软解
                                                             {
                                                                 outputMediaType.Dispose();
                                                                 outputMediaType = null;
-                                                                _hapRenderer = new HapVideoRenderer();
+                                                                //_hapRenderer = new HapVideoRenderer();
                                                                 mediaAttributes.Set(SourceReaderAttributeKeys.DisableDxva, 1);
                                                             }
                                                             else

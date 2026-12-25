@@ -21,9 +21,7 @@ using SpaceCG.Extensions;
 namespace SpaceCG.Renderer
 {
     /// <summary>
-    /// YUY2 硬件渲染器：offscreen plain surface 两段式上传 + StretchRectangle，
-    /// 由驱动完成 YUV->RGB 颜色空间转换。继承 <see cref="D3D9RendererBase"/>，
-    /// 只借用外部设备与 RT，自己创建并释放两张临时 surface。
+    /// YUY2 硬件渲染器：offscreen plain surface 两段式上传 + StretchRectangle，由驱动完成 YUV->RGB 颜色空间转换。
     /// <para>线程安全级别与基类一致：线程不安全，Render / Dispose 由调用方串行执行。</para>
     /// </summary>
     public sealed class Yuy2HardwareRenderer : D3D9RendererBase
@@ -62,9 +60,7 @@ namespace SpaceCG.Renderer
                 _sys = Surface.CreateOffscreenPlain(D3d9Device, Width, Height,  Format.Yuy2, Pool.SystemMemory);
         }
 
-        /// <summary>
-        /// 渲染一帧 YUY2 到 RT。
-        /// </summary>
+        /// <summary>渲染一帧 YUY2 到 RT。 values[0] 为 stride 值。 </summary>
         /// <param name="data"><c>data[0]</c> 为 YUY2 帧内存首地址；至少 1 块</param>
         /// <param name="values"><c>values[0]</c> 为行跨距（每行字节数），下限 <c>Width*2</c></param>
         public override void Render(IntPtr[] data, int[] values)
@@ -81,18 +77,34 @@ namespace SpaceCG.Renderer
             if (_sys != null)
             {
                 // 两段式：先写 SystemMemory，再由驱动上传到 Default
+                var copied = false;
                 DataRectangle dr = _sys.LockRectangle(LockFlags.None);
-                bool copied = NativeMethods.MFCopyImage(dr.DataPointer, dr.Pitch, src, stride, stride, Height) == 0;
-                _sys.UnlockRectangle();
+                try
+                {
+                    copied = NativeMethods.MFCopyImage(dr.DataPointer, dr.Pitch, src, stride, stride, Height) == 0;
+                }
+                finally
+                {
+                    _sys.UnlockRectangle();
+                }
+
                 if (!copied) return;
                 D3d9Device.UpdateSurface(_sys, _gpu);
             }
             else
             {
                 // 单段式：直接写 Default 面。pitch 可能不等于 stride，仍须逐行拷
+                var copied = false;
                 DataRectangle dr = _gpu.LockRectangle(LockFlags.None);
-                bool copied = NativeMethods.MFCopyImage(dr.DataPointer, dr.Pitch, src, stride, stride, Height) == 0;
-                _gpu.UnlockRectangle();
+                try
+                {
+                    copied = NativeMethods.MFCopyImage(dr.DataPointer, dr.Pitch, src, stride, stride, Height) == 0;
+                }
+                finally
+                {
+                    _gpu.UnlockRectangle();
+                }
+
                 if (!copied) return;
             }
 
